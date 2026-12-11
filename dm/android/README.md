@@ -23,6 +23,11 @@ player" below.
 
 ## Installing as a player
 
+When preparing 0.1.0, this fork had no published releases. Its Android version starts at 0.1.0
+with version code 100, so Android will not normally upgrade an existing install
+with a higher version code. Back up app data before replacing an older install;
+uninstalling may delete that data.
+
 The release page's `D2RMobile-android.apk` contains no game content (built by
 `dm/android/tools/shell_apk.sh`: the three tables generated from game files are
 replaced by stand-ins that read the imported `derived.tsv` at run time, as in the
