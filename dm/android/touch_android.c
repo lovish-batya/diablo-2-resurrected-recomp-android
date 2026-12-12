@@ -1,6 +1,6 @@
 #include "touch_android.h"
 #include "front_android.h"
-#include "../ios/Sources/dm_touch_controls.h"
+#include "../shared/touch/dm_touch_controls.h"
 #include "../host/dm_input.h"
 #include "../host/dm_cursor.h"
 #include "../host/dm_actions.h"
@@ -8,7 +8,7 @@
 #include "../host/dm_custom.h"
 #include "../host/dm_world.h"
 #include "../host/dm_uiscreen.h"
-#include "../ios/Sources/dm_touch_native_art.h"
+#include "../shared/touch/dm_touch_native_art.h"
 #include <pthread.h>
 #include <math.h>
 #include <stdlib.h>

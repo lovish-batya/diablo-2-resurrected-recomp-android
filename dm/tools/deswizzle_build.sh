@@ -1,9 +1,9 @@
 #!/bin/bash
-# 预编贴图解排布库（界面素材脚本 dm/ios/tools/romfs_art.py、gen_widestash_art.py 用 ctypes 调；同一份源码 dm/gfx/tex/nvn_deswizzle.c + dm/gfx/nvn/nvn_tex.c）。
+# 预编贴图解排布库（界面素材脚本 dm/tools/romfs_art.py、gen_widestash_art.py 用 ctypes 调；同一份源码 dm/gfx/tex/nvn_deswizzle.c + dm/gfx/nvn/nvn_tex.c）。
 #   用法：deswizzle_build.sh <输出目录>  → <输出目录>/macos-arm64/deswizzle.dylib、<输出目录>/win-x64/deswizzle.dll、<输出目录>/source.sha256
 #   出壳时随壳走（壳 zip 顶层 Tools/deswizzle/），d2rm_pack.py 按本机平台取一份设 DM_DESWIZZLE_LIB：做包的机器上不用 C 编译器（S2Arm Windows 包里就没有）。
 #   Windows 那份在 Mac 上交叉编：不连 C 运行库（只用到 memcpy / memset，自带一份），所以不需要 Windows SDK，玩家机器上也不缺运行库。
-# Prebuilt texture deswizzle library (called through ctypes by the interface-art scripts dm/ios/tools/romfs_art.py and gen_widestash_art.py; same sources dm/gfx/tex/nvn_deswizzle.c + dm/gfx/nvn/nvn_tex.c).
+# Prebuilt texture deswizzle library (called through ctypes by the interface-art scripts dm/tools/romfs_art.py and gen_widestash_art.py; same sources dm/gfx/tex/nvn_deswizzle.c + dm/gfx/nvn/nvn_tex.c).
 #   Usage: deswizzle_build.sh <out dir> → <out dir>/macos-arm64/deswizzle.dylib, <out dir>/win-x64/deswizzle.dll, <out dir>/source.sha256
 #   Ships with the shell (top-level Tools/deswizzle/ of the shell zip); d2rm_pack.py takes the one for its platform and sets DM_DESWIZZLE_LIB, so the packing machine needs no C compiler (the S2Arm Windows package has none).
 #   The Windows one is cross-built on the Mac without the C runtime (only memcpy / memset are used, and a copy of those is included), so no Windows SDK is needed and nothing is missing on the player's machine.

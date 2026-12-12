@@ -14,7 +14,7 @@
 #include "../host/dm_uiscreen.h"
 #include "touch_android.h"
 #include "front_android.h"
-#include "../ios/Sources/dm_touch_game_state.h"
+#include "../shared/touch/dm_touch_game_state.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>

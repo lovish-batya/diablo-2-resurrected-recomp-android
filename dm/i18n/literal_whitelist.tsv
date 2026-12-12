@@ -1,5 +1,5 @@
 文件	匹配	理由
-ios/tools/touch_strings.py	*	原版字符串表的原文 / 改写（中文列、英文列各一套，按语言列写进原版串，本身就是本地化数据）
+tools/touch_strings.py	*	原版字符串表的原文 / 改写（中文列、英文列各一套，按语言列写进原版串，本身就是本地化数据）
 ios/Sources/dm_sharelog.m	*	诊断文件内容是给开发看的；搜行用的中文键（boot: 版本 / [诊断] / 温控档位）按规定保持中文；分享文件名已进中英表
 host/front_mac.m	*	Mac 开发宿主窗口，不进 iOS 产品
 host/hle_thread.c	*	卡死现场 / 线程转储，只进日志
@@ -75,18 +75,18 @@ ios/Sources/front_ios.m	GPU 无样本	性能读数日志
 ios/Sources/front_ios.m	电量 未知	性能读数日志
 ios/Sources/front_ios.m	GPU %.2f	性能读数日志
 ios/Sources/front_ios.m	电量 %.0f	性能读数日志
-ios/tools/gen_hud_v4.py	十字（默认态）	生成脚本的格子标签（不画字）
-ios/tools/gen_hud_v4.py	生命法力	生命 / 法力字形集的中文部分（英文字母由中英表补）
-ios/tools/gen_hud_v4.py	攻击	lbl_main.png 烘了但前端画不到（主钮有图标时不写字，盘点待定 2）
+tools/gen_hud_v4.py	十字（默认态）	生成脚本的格子标签（不画字）
+tools/gen_hud_v4.py	生命法力	生命 / 法力字形集的中文部分（英文字母由中英表补）
+tools/gen_hud_v4.py	攻击	lbl_main.png 烘了但前端画不到（主钮有图标时不写字，盘点待定 2）
 host/dm_beltauto.c	*	腰带读数（红 / 蓝 / 紫 / 列 N）只拼进日志行，不上屏
 host/dm_rift.c	@place_door	开门时的日志标签（哈洛加斯 / 结算处…），不上屏
-ios/tools/gen_romfs_overlay.py	DM_ASTC_PACK 目录里缺	构建脚本的报错，不上屏
+tools/gen_romfs_overlay.py	DM_ASTC_PACK 目录里缺	构建脚本的报错，不上屏
 ios/Sources/main.m	按测试开关 DM_TEST_NO_BC	只在测试开关下出现的日志行
 ios/Sources/main.m	不支持——不起游戏	只进日志
 host/dm_padmode.c	%s=「%s」	测试日志里拼的串（键 = 值），不上屏
 host/dm_padmode.c	=、	同上
 host/dm_padmode.c	=(空)	同上
-ios/tools/gen_romfs_overlay.py	触屏版布局在 layouts/	覆盖层标记文件 ctrl_touch 的内容，不上屏
+tools/gen_romfs_overlay.py	触屏版布局在 layouts/	覆盖层标记文件 ctrl_touch 的内容，不上屏
 host/romfs_validate.c	档案 %d 个齐	校验通过时的摘要，只进启动日志
 host/diag.c	服务端已没有这件	拾取诊断，只进日志（LOG「拾取：物品…」）
 host/diag.c	还在地上（没捡成）	同上

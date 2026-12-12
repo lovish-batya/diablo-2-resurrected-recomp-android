@@ -1,4 +1,4 @@
-package com.xiaoboluo.d2r.widget;
+package com.lovish.d2rmobile.widget;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

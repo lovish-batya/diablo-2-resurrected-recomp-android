@@ -125,4 +125,4 @@ SUMS
 [ -f "$OUT.part/RomFS/data/build_manifest.psv" ] || { echo "  ✗ 资源里没有 | the assets have no data/build_manifest.psv"; ok=0; }
 [ "$ok" = 1 ] || { rm -rf "$OUT.part"; die "版本不对：游戏包里的更新不是 1.0.34.0 / 1.0.35.0 | wrong version: the update in the game packages is not 1.0.34.0 / 1.0.35.0"; }
 mv "$OUT.part" "$OUT" || die "改名到 $OUT 没成 | renaming to $OUT failed"
-say "好了：${OUT}。接着在仓库根目录运行 ./setup.sh | done: ${OUT}. Next, run ./setup.sh in the repository root"
+say "好了：${OUT}。接着生成安卓导入包：见 docs/ANDROID.zh-CN.md | done: ${OUT}. Next, make the Android import pack: see docs/ANDROID.md"

@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 
 def generate(output):
     dm = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location("dm_i18n", dm / "ios/tools/dm_i18n.py")
+    spec = importlib.util.spec_from_file_location("dm_i18n", dm / "i18n/dm_i18n.py")
     table = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(table)
     shared = {"dmInputTitle", "dmNameTitle", "dmNameRule", "dmQtyTitle", "dmNameBlankRandom",
@@ -27,7 +27,7 @@ def generate(output):
             # Java formats shared multi-argument C strings explicitly; skip Android's positional-format check.
             # dmShareLogFile 的两个 %@ 是 iOS 的占位符，DmActivity 按顺序换成版本与时间。
             # dmShareLogFile's two %@ are iOS placeholders; DmActivity replaces them in order with the version and the time.
-            attribute = ' formatted="false"' if row[0] in {"dmHudLife", "dmHudMana", "dmAndroidHudLevel", "dmShareLogFile"} else ''
+            attribute = ' formatted="false"' if row[0] in {"dmHudLife", "dmHudMana", "dmAndroidHudLevel", "dmShareLogFile", "dmAndroidSetupSpace"} else ''
             lines.append(f'    <string name="{row[0]}"{attribute}>{value}</string>')
         lines.append('</resources>')
         directory = output / folder

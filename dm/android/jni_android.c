@@ -1,11 +1,11 @@
-// App 形态的 JNI 入口（Java 侧 app/src/main/java/com/xiaoboluo/d2r/DmActivity.java）：对应 iOS 的 main.m 启动链 + front_ios.m 的生命周期 / 触屏转发。
+// App 形态的 JNI 入口（Java 侧 app/src/main/java/com/lovish/d2rmobile/DmActivity.java）：对应 iOS 的 main.m 启动链 + front_ios.m 的生命周期 / 触屏转发。
 //   nativeStart：备好目录与环境变量（同 iOS boot_prepare：DM_ROMFS / DM_SAVE / DM_TEMP、cwd），stderr 接到日志文件 + logcat，起宿主线程跑 dm_main。
 //   nativeSurface：交来 / 收回 ANativeWindow（front_android.c）；nativeTouch：整组触点（front.h dm_touch_set）；nativeFocus：场景生命周期（同 iOS 1 / 2 / 3 + 后台挂起）。
 // 目录约定（都不进 APK，见 dm/android/README）：
 //   <外部私有目录>/dm/out/   改写产物（*.patched.bin 与各表，patch_nso.py DM_TARGET=android 出），开发时 adb push
 //   资源目录（缺省 /sdcard/Download/S2X/D2R Mobile/data）  玩家的 18 个 .data 档案 + .build.config；App 在内部目录建 romfs/data/ 逐个链接过去
 //   <内部目录>/save、temp            存档与临时文件
-// JNI entry of the App form (Java side app/src/main/java/com/xiaoboluo/d2r/DmActivity.java): counterpart of iOS's main.m startup chain + front_ios.m's lifecycle / touch forwarding.
+// JNI entry of the App form (Java side app/src/main/java/com/lovish/d2rmobile/DmActivity.java): counterpart of iOS's main.m startup chain + front_ios.m's lifecycle / touch forwarding.
 //   nativeStart: prepare directories and environment variables (as iOS boot_prepare: DM_ROMFS / DM_SAVE / DM_TEMP, cwd), connect stderr to a log file + logcat, start the host thread running dm_main.
 //   nativeSurface: hand over / take back the ANativeWindow (front_android.c); nativeTouch: the whole set of touch points (front.h dm_touch_set); nativeFocus: scene lifecycle (as iOS 1 / 2 / 3 + background suspend).
 // Directory conventions (none of these go into the APK, see dm/android/README):
@@ -203,7 +203,7 @@ static void share_log(void) {
     front_android_share_log(p);
 }
 
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeStart(JNIEnv *env, jclass cls, jstring files, jstring ext, jstring src, jstring lang) {
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *env, jclass cls, jstring files, jstring ext, jstring src, jstring lang) {
     (void)cls;
     static int started; if (started) return 0;
     const char *f = (*env)->GetStringUTFChars(env, files, NULL), *x = (*env)->GetStringUTFChars(env, ext, NULL), *s = (*env)->GetStringUTFChars(env, src, NULL), *lg = (*env)->GetStringUTFChars(env, lang, NULL);
@@ -381,43 +381,43 @@ static ANativeWindow *g_win;
 // Sensor steering of the over-the-shoulder camera (dm/host/dm_cam.c, CamSensor.java): which sensor to listen to (0 = none), and each turn in radians
 // (positive = towards the right of the picture)
 int dm_cam_sensor_mode(void); void dm_cam_turn(float rad); int dm_cam_mode(void); int dm_cam_on(void);
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamSensor(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_sensor_mode(); }
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamSensor(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_sensor_mode(); }
 // 镜头档（DM_CAM，nativeStart 读进环境之后才准）与「此刻在局里、镜头在出图」（CamButtons 据此显示左右转按钮）
 // The camera mode (DM_CAM, valid only after nativeStart has loaded the environment) and "in a game right now with the camera drawing" (CamButtons shows the
 // turn buttons by it)
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamMode(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_mode(); }
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_on(); }
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamMode(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_mode(); }
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_on(); }
 // 越肩档的操作风格（dm_cam.c dm_cam_style）：1 = 原神式，转镜头靠右半屏拖动，CamButtons 不出左右转按钮
 // The over-the-shoulder control style (dm_cam.c dm_cam_style): 1 = Genshin style, the camera turns by dragging the right half, so CamButtons shows no turn
 // buttons
 int dm_cam_style(void);
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamStyle(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_style(); }
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamStyle(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_cam_style(); }
 // 瞄准环（dm_cam.c dm_cam_aim）：5 × 5 网格点（x、y，0..1），返回 25 = 正在瞄；CamThreats 每帧取一次
 // Aim ring (dm_cam.c dm_cam_aim): a 5 x 5 grid of points (x, y, 0..1), returns 25 = aiming; CamThreats takes it once per frame
 int dm_cam_aim(float out[50]);
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamAim(JNIEnv *env, jclass cls, jfloatArray out) {
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamAim(JNIEnv *env, jclass cls, jfloatArray out) {
     (void)cls; float buf[50]; if ((*env)->GetArrayLength(env, out) < 50) return 0; int n = dm_cam_aim(buf);
     if (n == 25) (*env)->SetFloatArrayRegion(env, out, 0, 50, buf); return n; }
 // 画面外的怪（dm_cam.c dm_cam_threats）：每条 5 个数（屏幕 x、y、箭头方向、紧迫度、档位），返回条数；CamThreats 每帧取一次
 // Monsters off the picture (dm_cam.c dm_cam_threats): 5 numbers each (screen x, y, arrow direction, urgency, tier), returns the count; CamThreats takes them
 // once per frame
 int dm_cam_threats(float *out, int max);
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamThreats(JNIEnv *env, jclass cls, jfloatArray out) {
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamThreats(JNIEnv *env, jclass cls, jfloatArray out) {
     (void)cls; jsize len = (*env)->GetArrayLength(env, out); float buf[16 * 5]; int max = len / 5 < 16 ? len / 5 : 16;
     int n = dm_cam_threats(buf, max); if (n > 0) (*env)->SetFloatArrayRegion(env, out, 0, n * 5, buf); return n; }
 // 小地图上的朝向箭头（dm_cam.c dm_cam_map_heading）：4 个数（中心 x、y、箭头方向、小地图框高），返回 1 = 该画；CamThreats 每帧取一次
 // Heading arrow on the minimap (dm_cam.c dm_cam_map_heading): 4 numbers (centre x, y, arrow direction, minimap frame height), returns 1 = draw it;
 // CamThreats takes it once per frame
 int dm_cam_map_heading(float out[4]);
-JNIEXPORT jint JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamHeading(JNIEnv *env, jclass cls, jfloatArray out) {
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamHeading(JNIEnv *env, jclass cls, jfloatArray out) {
     (void)cls; float buf[4]; if ((*env)->GetArrayLength(env, out) < 4 || !dm_cam_map_heading(buf)) return 0;
     (*env)->SetFloatArrayRegion(env, out, 0, 4, buf); return 1; }
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeCamTurn(JNIEnv *env, jclass cls, jfloat rad) { (void)env; (void)cls; dm_cam_turn(rad); }
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeRefresh(JNIEnv *env, jclass cls, jfloat hz) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeCamTurn(JNIEnv *env, jclass cls, jfloat rad) { (void)env; (void)cls; dm_cam_turn(rad); }
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeRefresh(JNIEnv *env, jclass cls, jfloat hz) {
     (void)env; (void)cls;
     front_android_set_refresh(hz);
 }
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeSurface(JNIEnv *env, jclass cls, jobject surface, jint w, jint h) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeSurface(JNIEnv *env, jclass cls, jobject surface, jint w, jint h) {
     (void)cls;
     ANativeWindow *old = g_win;
     g_win = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
@@ -429,7 +429,7 @@ JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeSurface(JNIEnv *e
 
 // 触点：Java 按手指槽号（最小空槽，抬起前不变）交整组归一化坐标，n = 0 = 全抬起
 // Touch points: Java hands over the whole set of normalized coordinates by finger slot number (lowest free slot, unchanged until lifted), n = 0 = all lifted
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeTouch(JNIEnv *env, jclass cls, jint n, jintArray ids, jfloatArray xs, jfloatArray ys) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeTouch(JNIEnv *env, jclass cls, jint n, jintArray ids, jfloatArray xs, jfloatArray ys) {
     (void)cls;
     dm_touch t[16]; if (n > 16) n = 16; if (n < 0) n = 0;
     jint id[16]; jfloat x[16], y[16];
@@ -441,7 +441,7 @@ JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeTouch(JNIEnv *env
 // 实体手柄（Java PadInput.java）→ 宿主手柄状态。与触屏的虚拟手柄分开存，游戏取手柄时按键取或、摇杆触屏优先（hle_hid.c 的 fill）。
 // Physical controller (Java PadInput.java) -> host controller state. Kept apart from the touch on-screen stick; when the game reads the
 // controller the buttons are ORed and the touch stick wins (fill in hle_hid.c).
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativePad(JNIEnv *env, jclass cls, jlong buttons, jint lx, jint ly, jint rx, jint ry) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativePad(JNIEnv *env, jclass cls, jlong buttons, jint lx, jint ly, jint rx, jint ry) {
     (void)env; (void)cls;
     // 按下沿记一条（最多 30 条），用来确认手柄通着、键位对 | Log each press edge (at most 30) to show the controller works and the bits are right
     static uint64_t prev;
@@ -456,21 +456,21 @@ JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativePad(JNIEnv *env, 
 
 // 手柄 / 触屏布局切换（对应 iOS 的 dm_padmode_request）：导入包的覆盖层不带那套布局时是 no-op。
 // Controller / touch layout switch (iOS dm_padmode_request): a no-op when the overlay does not carry those layouts.
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativePadMode(JNIEnv *env, jclass cls, jint pad) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativePadMode(JNIEnv *env, jclass cls, jint pad) {
     (void)env; (void)cls;
     dm_padmode_request(pad ? 1 : 0);
 }
 
 // 键帽样式（0 Switch 手柄 / 1 键盘 / 2 Xbox / 3 PlayStation），按手柄厂商报
 // Key-cap style (0 Switch pad / 1 keyboard / 2 Xbox / 3 PlayStation), reported from the controller vendor
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativePadGlyph(JNIEnv *env, jclass cls, jint glyph) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativePadGlyph(JNIEnv *env, jclass cls, jint glyph) {
     (void)env; (void)cls;
     dm_padmode_request_glyph(glyph);
 }
 
 // UI只入队：0失焦，1后台，2前台，3激活；激活也声明前台，合并2/3时不会漏恢复。
 // UI posts only: 0 unfocused, 1 background, 2 foreground, 3 active; active also declares foreground so merging 2/3 cannot lose resume.
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeFocus(JNIEnv *env, jclass cls, jint ev) {
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeFocus(JNIEnv *env, jclass cls, jint ev) {
     (void)env; (void)cls;
     dm_android_touch_focus(ev == 2 || ev == 3);
     if (lifecycle_ready()) {

@@ -43,6 +43,23 @@ def ticket_key(data):
     return data[offset + 0x160:offset + 0x170].hex(), data[offset + 0x40:offset + 0x50].hex()
 
 
+KEY_LIMIT = 1 << 20
+# Newer key dumps can carry master_kek_source entries of an unexpected length, which this hactool treats as fatal.
+# They only derive master keys that the dump already lists, so they are dropped; every other line is kept as it was.
+MALFORMED_KEK_SOURCE = re.compile(rb"^\s*(?:mariko_)?master_kek_source_[0-9a-fA-F]{2}\s*=\s*([^\r\n]*?)\s*$")
+
+
+def normalize_keys(data):
+    """Return the key file bytes without malformed-length master_kek_source lines (counts only, never values)."""
+    kept = []
+    for line in data.splitlines(keepends=True):
+        match = MALFORMED_KEK_SOURCE.match(line)
+        if match and not re.fullmatch(rb"[0-9a-fA-F]{32}", match.group(1)):
+            continue
+        kept.append(line)
+    return b"".join(kept)
+
+
 def key_error_hint(output, keys):
     match = re.search(rb"Key \(([0-9a-fA-F]+)\).*must be", output)
     if not match:
@@ -56,13 +73,25 @@ def key_error_hint(output, keys):
     return "; a key has an invalid length in prod.keys or title.keys"
 
 
-def extract(packages, keys, output, workspace, hactool):
+def extract(packages, keys, output, workspace, hactool, *, title_keys=None,
+            use_default_title_keys=True):
+    """Extract owned packages with an optional selected title-key file.
+
+    Set use_default_title_keys=False to avoid reading the user's default file
+    when no title-key file was explicitly selected.
+    """
     packages = [Path(p).resolve() for p in packages]
     keys, output, workspace = Path(keys).resolve(), Path(output), Path(workspace)
     if not packages or any(not p.is_file() or p.suffix.lower() not in (".nsp", ".xci") for p in packages):
         raise ValueError("Supply existing .nsp or .xci game packages")
     if not keys.is_file():
         raise ValueError("The prod.keys file does not exist")
+    if title_keys is not None:
+        existing_titles = Path(title_keys)
+        if not existing_titles.is_file():
+            raise ValueError("The selected title.keys file does not exist")
+    else:
+        existing_titles = Path.home() / ".switch" / "title.keys" if use_default_title_keys else None
     if output.exists():
         raise FileExistsError("Refusing to overwrite existing output: " + str(output))
     workspace.mkdir(parents=True, exist_ok=True)
@@ -74,12 +103,14 @@ def extract(packages, keys, output, workspace, hactool):
         private_keys = switch / "prod.keys"
         with private_keys.open("xb") as target, keys.open("rb") as source:
             os.chmod(private_keys, 0o600)
-            shutil.copyfileobj(source, target)
+            data = source.read(KEY_LIMIT + 1)
+            if len(data) > KEY_LIMIT:
+                raise ValueError("The prod.keys file is too large")
+            target.write(normalize_keys(data))
         titles = switch / "title.keys"
-        existing_titles = Path.home() / ".switch" / "title.keys"
         with titles.open("xb") as target:
             os.chmod(titles, 0o600)
-            if existing_titles.is_file():
+            if existing_titles is not None and (title_keys is not None or existing_titles.is_file()):
                 target.write(existing_titles.read_bytes().rstrip(b"\r\n") + b"\n")
         env = dict(os.environ, HOME=home, USERPROFILE=home)
 

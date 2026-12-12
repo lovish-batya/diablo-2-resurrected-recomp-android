@@ -62,11 +62,11 @@ static void grant(uint8_t *mb, uint64_t unit, int srv) {   // 这个单位的技
     uint64_t nd = ((uint64_t (*)(uint64_t, int))(mb + DA(0x7bf010)))(unit, sk); static int lg; if (lg++ < 8) LOG("免费回城：%s玩家技能链挂上回城技能 %d → %s", srv ? "服务端" : "客户端", sk, nd ? "成" : "【红】失败");
 }
 // ZR 这一格现在是不是空的：面 → 格表 main+0x2d13cbc（6 × {逻辑键, 普通格, 替代格}，ZR 的逻辑键 0x800）、格 → 技能表 main+0x2d5f0c0（每格 28 字节，首 4 字节技能号；武器第二组在 +16 格），
-// 读法同前端的技能格快照（dm/ios/Sources/dm_touch_game_bridge.c）。[0] = 没按 ZL 时 ZR 用的那格，[1] = 按着 ZL 时的那格
+// 读法同前端的技能格快照（dm/shared/touch/dm_touch_game_bridge.c）。[0] = 没按 ZL 时 ZR 用的那格，[1] = 按着 ZL 时的那格
 // Whether the ZR slot is empty right now: face button -> slot table main+0x2d13cbc (6 x {logical key, normal slot, alternate slot}, the logical key
 // of ZR is 0x800), slot -> skill table main+0x2d5f0c0 (28 bytes per slot, the first 4 bytes are the skill number; the second weapon set is at
 // +16 slots),
-// read the same way as the front end's skill slot snapshot (dm/ios/Sources/dm_touch_game_bridge.c). [0] = the slot ZR uses when ZL is not held,
+// read the same way as the front end's skill slot snapshot (dm/shared/touch/dm_touch_game_bridge.c). [0] = the slot ZR uses when ZL is not held,
 // [1] = the slot used while ZL is held
 // 两组都看：只有 I 组（+0）和 II 组（+16）这一格都空着才算空。原先按当前武器组只看一组（组号 -1 未知 / 1 都取 +16），可「切换武器时更换技能键」
 // 关着时原版两组都只用前 12 格（dm_actions.c），于是绑了技能也读成空、ZR 一直被当成回城（iPhone 实测：六个面全读成 -1，前端快照取的是 +0 格）

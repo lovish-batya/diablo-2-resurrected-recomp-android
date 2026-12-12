@@ -1,4 +1,4 @@
-// 我们自己加的界面文字取串（中 / 英 / 西 / 俄 / 韩 / 葡；表 = dm/i18n/ui_text.tsv，生成器 dm/ios/tools/dm_i18n.py）
+// 我们自己加的界面文字取串（中 / 英 / 西 / 俄 / 韩 / 葡；表 = dm/i18n/ui_text.tsv，生成器 dm/i18n/dm_i18n.py）
 #pragma once
 #include <stdatomic.h>
 #include <stdint.h>

@@ -48,6 +48,36 @@ def find_glslc(given):
     raise SystemExit('glslc not found: pass --glslc, set GLSLC, or install the Android NDK')
 
 
+def source_sha256():
+    return hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+
+
+def prebuilt_dir():
+    """DM_QUERY_SPV_DIR: kernels compiled from this exact source on a build machine, for devices that have no glslc.
+    The directory records the source hash and is refused when it does not match builtin_queries.comp."""
+    given = os.environ.get('DM_QUERY_SPV_DIR')
+    if not given:
+        return None
+    folder = pathlib.Path(given)
+    try:
+        recorded = (folder / 'source.sha256').read_text(encoding='ascii').split()[0]
+    except (OSError, IndexError):
+        raise SystemExit(f'DM_QUERY_SPV_DIR {folder} has no source.sha256')
+    if recorded != source_sha256():
+        raise SystemExit('DM_QUERY_SPV_DIR was built from a different builtin_queries.comp')
+    missing = [name for name in MODES if not (folder / (name + '.spv')).is_file()]
+    if missing:
+        raise SystemExit(f'DM_QUERY_SPV_DIR is missing {missing}')
+    return folder
+
+
+def write_prebuilt(folder, glslc):
+    folder.mkdir(parents=True, exist_ok=False)
+    for mode, name in enumerate(MODES):
+        subprocess.run([glslc, '-fshader-stage=comp', f'-DMODE={mode}', str(SOURCE), '-o', str(folder / (name + '.spv'))], check=True)
+    (folder / 'source.sha256').write_text(source_sha256() + '\n', encoding='ascii')
+
+
 def kernel_keys():
     text = (DM / 'gfx/nvn/nvn_builtin.h').read_text(encoding='utf-8')
     keys = {name: key for key, name in re.findall(r'\{"([0-9a-f]{16})", "(q_\w+)"\}', text)}
@@ -59,18 +89,28 @@ def kernel_keys():
 
 def main():
     ap = argparse.ArgumentParser(description='build the 4 query-kernel .xgs bundles from builtin_queries.comp')
-    ap.add_argument('--output', type=pathlib.Path, required=True)
+    ap.add_argument('--output', type=pathlib.Path)
     ap.add_argument('--glslc')
+    ap.add_argument('--write-prebuilt', type=pathlib.Path, help='compile the kernels into a DM_QUERY_SPV_DIR directory and stop')
     args = ap.parse_args()
+    if args.write_prebuilt:
+        write_prebuilt(args.write_prebuilt, find_glslc(args.glslc))
+        return
+    if not args.output:
+        ap.error('--output is required')
     if args.output.resolve().is_relative_to(DM):
         raise SystemExit('output must be outside dm/')
-    glslc, keys = find_glslc(args.glslc), kernel_keys()
+    prebuilt = prebuilt_dir()
+    glslc, keys = (None if prebuilt else find_glslc(args.glslc)), kernel_keys()
     args.output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as work:
         for mode, name in enumerate(MODES):
             key = keys[name]
             spv = pathlib.Path(work, key + '.spv')
-            subprocess.run([glslc, '-fshader-stage=comp', f'-DMODE={mode}', str(SOURCE), '-o', str(spv)], check=True)
+            if prebuilt:
+                shutil.copyfile(prebuilt / (name + '.spv'), spv)
+            else:
+                subprocess.run([glslc, '-fshader-stage=comp', f'-DMODE={mode}', str(SOURCE), '-o', str(spv)], check=True)
             reflection = {'identity': {'key': key, 'name': name}, 'stage': 'cs', 'descriptors': DESCRIPTORS,
                           'frozen_job': {}, 'sha256': hashlib.sha256(spv.read_bytes()).hexdigest()}
             meta = pathlib.Path(work, key + '.vk.json')

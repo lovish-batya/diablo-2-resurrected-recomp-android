@@ -1,11 +1,11 @@
-# 安卓宿主构建（NDK，arm64-v8a）。源文件清单不手抄：从 dm/host/Makefile 的 SRC / GFX / LIBDEFLATE 取（与 iOS 的 ios/tools/gen_build.py 同一思路），
+# 安卓宿主构建（NDK，arm64-v8a）。源文件清单见 host_sources.cmake，
 # 排除 Mac 专用（*_mac.*）、Objective-C（*.m，安卓另有实现）与 main.c（单独编：命令行 dmhost 用原名 main，App 的 libdm.so 以 -Dmain=dm_main 编）。
 # 汇编（Mach-O 写法）经 tools/asm_elf.py 转 ELF 后编；compat/ 只在安卓构建的头文件路径里，苹果构建看不到。
 #
 # 必需：-DDM_GEN_DIR=<目录>，内含由游戏文件生成的 dm_vault_tab.h / dm_hud_exp.h / dm_bright_levels.inc（生成方法同 dm/host/Makefile 对应规则，不入库）。
 # 产物：dmhost（命令行，adb shell 跑，开发验证用）；libdm.so（App 的 JNI 宿主）。
 #
-# Android host build (NDK, arm64-v8a). The source list is not copied by hand: it is taken from SRC / GFX / LIBDEFLATE in dm/host/Makefile (the same idea as iOS's ios/tools/gen_build.py),
+# Android host build (NDK, arm64-v8a). The source list is in host_sources.cmake,
 # excluding Mac-only files (*_mac.*), Objective-C (*.m, Android has its own implementations) and main.c (built separately: the command-line dmhost keeps the name main, the App's libdm.so is built with -Dmain=dm_main).
 # Assembly (Mach-O syntax) is converted to ELF by tools/asm_elf.py before assembling; compat/ is only on the Android build's header path, invisible to Apple builds.
 #
@@ -34,7 +34,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # App 与资源共享公开生成源码的指纹；输入清单由同一工具提供，变动会重新生成头文件。
 # The app and resources share a fingerprint of public generator inputs; one tool supplies the dependencies.
-set(DM_OVERLAY_TOOL ${DM}/ios/tools/overlay_contract.py)
+set(DM_OVERLAY_TOOL ${DM}/shared/overlay_contract.py)
 get_filename_component(DM_REPO_ROOT ${DM}/.. ABSOLUTE)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DM_OVERLAY_TOOL})
 execute_process(COMMAND ${Python3_EXECUTABLE} ${DM_OVERLAY_TOOL} --inputs
@@ -50,16 +50,7 @@ add_custom_command(OUTPUT ${DM_OVERLAY_HEADER}
   COMMAND ${Python3_EXECUTABLE} ${DM_OVERLAY_TOOL} --repo-root ${DM_REPO_ROOT} --header ${DM_OVERLAY_HEADER}
   DEPENDS ${overlay_inputs} VERBATIM)
 
-# Python 保留 Makefile 续行边界，避免 CMake 列表的反斜杠转义吞掉源码行。
-# Python preserves Makefile continuations instead of CMake list escaping joining them.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HOST}/Makefile ${CMAKE_CURRENT_SOURCE_DIR}/tools/host_sources.py)
-execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/host_sources.py
-  ${HOST}/Makefile ${CMAKE_CURRENT_BINARY_DIR}/host_sources.cmake
-  RESULT_VARIABLE parse_result)
-if(NOT parse_result EQUAL 0)
-  message(FATAL_ERROR "Cannot parse host sources for Android")
-endif()
-include(${CMAKE_CURRENT_BINARY_DIR}/host_sources.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/host_sources.cmake)
 file(GLOB HLE_SRCS CONFIGURE_DEPENDS ${HOST}/hle_*.c)
 file(GLOB GFX_SRCS CONFIGURE_DEPENDS ${DM}/gfx/*.c ${DM}/gfx/nvn/*.c ${DM}/gfx/tex/*.c)
 
@@ -89,15 +80,15 @@ if(NOT EXISTS ${DM_GEN_DIR}/dm_touch_native_art.c)
   message(FATAL_ERROR "Generate native_art/generate.py <romfs> --output-dir <DM_GEN_DIR> first")
 endif()
 list(APPEND ANDROID_SRCS
-  ${DM}/ios/Sources/dm_touch_game_state.c
-  ${DM}/ios/Sources/dm_touch_game_identity.c
-  ${DM}/ios/Sources/dm_touch_game_bridge.c
+  ${DM}/shared/touch/dm_touch_game_state.c
+  ${DM}/shared/touch/dm_touch_game_identity.c
+  ${DM}/shared/touch/dm_touch_game_bridge.c
   ${DM_GEN_DIR}/dm_touch_native_art.c)
 
 add_library(dmcore STATIC ${HOST_SRCS} ${HLE_SRCS} ${GFX_SRCS} ${LIBDEFLATE_SRCS} ${ASM_SRCS} ${ANDROID_SRCS})
 list(REMOVE_DUPLICATES HOST_SRCS)
 target_include_directories(dmcore PUBLIC ${HOST} ${DM}/gfx/nvn/include ${CMAKE_CURRENT_SOURCE_DIR}/compat/include ${DM_GEN_DIR})
-target_include_directories(dmcore PUBLIC ${DM}/ios/Sources)
+target_include_directories(dmcore PUBLIC ${DM}/shared/touch)
 # 与 Makefile 同档优化（-O1 -g）；dm_android_compat.h 强制包含；-fno-strict-aliasing 同苹果 clang 缺省行为下宿主对客体内存的读写习惯
 # Same optimization level as the Makefile (-O1 -g); dm_android_compat.h force-included; -fno-strict-aliasing matches the host's habit of reading and writing guest memory under Apple clang's default behaviour
 set(DM_CFLAGS -O1 -g -Wall -Wno-unused-function -fno-strict-aliasing -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/include/dm_android_compat.h)

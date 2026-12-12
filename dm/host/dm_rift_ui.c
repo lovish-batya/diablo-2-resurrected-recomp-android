@@ -1,10 +1,10 @@
 // 大秘境面板：像编年史仓库 / 刷怪积分牌一样用原版控件；是独立面板，不挂编年史页签。
-// 布局 dm/ios/tools/touch_layout.py _rift_panel：借原版「消息记录」面板外壳 MessageLogPanel（控件 TouchRift / TouchRF_*）；数据与动作走 dm_rift.c 的 dm_rift_menu*（服务端拍里执行）。
+// 布局 dm/tools/touch_layout.py _rift_panel：借原版「消息记录」面板外壳 MessageLogPanel（控件 TouchRift / TouchRF_*）；数据与动作走 dm_rift.c 的 dm_rift_menu*（服务端拍里执行）。
 // 点城里的门 → dm_rift.c 置「要开页」→ 这里（游戏主线程，dm_actions.c 每帧泵）替玩家开面板；点按经 ClosePanel:TouchRF_* 回到这里。
 // 面板开着时走原版单机暂停（同暂停菜单，见 pause_set）：世界停、名牌 / 小地图标注不画。
 // 写控件的手法照 dm_kills.c（按名字找、挪矩形、改字），只写我们自己的 Touch* 控件。
 // Greater rift panel: uses original game widgets like the chronicle vault / kill board; it is a standalone panel, not attached as a chronicle tab.
-// Layout _rift_panel in dm/ios/tools/touch_layout.py: borrows the shell of the original 「消息记录」(Message Log) panel MessageLogPanel (widgets TouchRift / TouchRF_*); data and actions go through dm_rift_menu* in dm_rift.c (executed in the server tick).
+// Layout _rift_panel in dm/tools/touch_layout.py: borrows the shell of the original 「消息记录」(Message Log) panel MessageLogPanel (widgets TouchRift / TouchRF_*); data and actions go through dm_rift_menu* in dm_rift.c (executed in the server tick).
 // Tapping the town door -> dm_rift.c sets "page wanted" -> here (game main thread, pumped every frame from dm_actions.c) the panel is opened on the player's behalf; taps come back here via ClosePanel:TouchRF_*.
 // While the panel is open the original single-player pause is used (same as the pause menu, see pause_set): the world stops, nameplates / minimap markers are not drawn.
 // Widgets are written the same way as in dm_kills.c (find by name, move rectangles, change text), writing only our own Touch* widgets.

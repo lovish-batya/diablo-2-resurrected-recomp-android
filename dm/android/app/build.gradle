@@ -1,11 +1,11 @@
 // 安卓 App。原生库两种来法：
 //   缺省：externalNativeBuild 用 dm/android/CMakeLists.txt 现编（要 -PdmGenDir=<由游戏文件生成的宿主表头目录>，见该文件头）；
 //   -PdmPrebuiltJni=<目录>：直接打包已编好的 <目录>/arm64-v8a/libdm.so（构建机上 CMake 不可用时）。
-//   -PdmAppId=<包名>：换一个包名装（与别人签名的同名包并排装来对照时用；缺省 com.xiaoboluo.d2r）。
+//   -PdmAppId=<包名>：换一个包名装（与别人签名的同名包并排装来对照时用；缺省 com.lovish.d2rmobile）。
 // Android App. Two ways to get the native library:
 //   default: externalNativeBuild builds it with dm/android/CMakeLists.txt (needs -PdmGenDir=<directory of host headers generated from the game files>, see that file's header);
 //   -PdmPrebuiltJni=<dir>: package the already built <dir>/arm64-v8a/libdm.so directly (when CMake is unavailable on the build machine).
-//   -PdmAppId=<id>: install under another application id (to sit beside a same-name package signed by someone else; default com.xiaoboluo.d2r).
+//   -PdmAppId=<id>: install under another application id (to sit beside a same-name package signed by someone else; default com.lovish.d2rmobile).
 plugins { id 'com.android.application' }
 
 def prebuilt = project.findProperty('dmPrebuiltJni')
@@ -14,26 +14,20 @@ def prebuilt = project.findProperty('dmPrebuiltJni')
 // Startup text comes from the shared table; generated resources stay under build.
 def startupStrings = layout.buildDirectory.dir('generated/androidStrings')
 def generateStartupStrings = tasks.register('generateStartupStrings', Exec) {
-    inputs.files('../tools/gen_strings.py', '../../i18n/ui_text.tsv', '../../ios/tools/dm_i18n.py')
+    inputs.files('../tools/gen_strings.py', '../../i18n/ui_text.tsv', '../../i18n/dm_i18n.py')
     outputs.dir(startupStrings)
     commandLine(project.findProperty('dmPython') ?: 'python3', '../tools/gen_strings.py', '--output', startupStrings.get().asFile)
 }
 
-// 复用仓库现有 iOS 图标，生成安卓资源，不重复提交图片。
-// Reuse the existing iOS icon as a generated Android resource without duplicating the image.
-def launcherIcon = layout.buildDirectory.dir('generated/launcherIcon')
-def generateLauncherIcon = tasks.register('generateLauncherIcon', Copy) {
-    from('../../ios/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png')
-    into(launcherIcon.map { it.dir('mipmap-nodpi') })
-    rename { 'ic_launcher.png' }
-}
+// 启动图标：自适应图标资源在 app/src/main/res 里，由 tools/make_icon.py 从 assets/AppIcon1024.png 生成（改图后重跑）。
+// Launcher icon: the adaptive icon resources live in app/src/main/res and are generated from assets/AppIcon1024.png by tools/make_icon.py (rerun it after changing the artwork).
 
 android {
-    namespace 'com.xiaoboluo.d2r'
+    namespace 'com.lovish.d2rmobile'
     compileSdk 36
     ndkVersion '29.0.14206865'
     defaultConfig {
-        applicationId project.findProperty('dmAppId') ?: 'com.xiaoboluo.d2r'
+        applicationId project.findProperty('dmAppId') ?: 'com.lovish.d2rmobile'
         // 产物代号（dm/PRODUCT 首行）：导入包的 pack_info.txt 要与它相同（DmActivity.ensureImported）
         // Product code (first line of dm/PRODUCT): an import pack's pack_info.txt must match it (DmActivity.ensureImported)
         buildConfigField 'String', 'DM_PRODUCT', "\"${file('../../PRODUCT').readLines()[0].trim()}\""
@@ -41,8 +35,8 @@ android {
         targetSdk 36
         // versionCode = 主 × 10000 + 次 × 100 + 修订；后续版本须递增。
         // versionCode = major × 10000 + minor × 100 + patch; increment it for future releases.
-        versionCode 100
-        versionName '0.1.0'
+        versionCode 200
+        versionName '0.2.0'
         ndk { abiFilters 'arm64-v8a' }
         if (!prebuilt) externalNativeBuild { cmake {
             arguments "-DDM_GEN_DIR=${project.findProperty('dmGenDir') ?: ''}"
@@ -52,8 +46,10 @@ android {
     }
     if (!prebuilt) externalNativeBuild { cmake { path '../CMakeLists.txt'; version '3.31.6' } }
     if (prebuilt) sourceSets { main { jniLibs.srcDirs = [prebuilt] } }
-    sourceSets { main { res.srcDir(startupStrings.get().asFile); res.srcDir(launcherIcon.get().asFile) } }
-    packaging { jniLibs { useLegacyPackaging false; keepDebugSymbols += ['**/*.so'] } }
+    sourceSets { main { res.srcDir(startupStrings.get().asFile) } }
+    // 辅助程序（解释器启动器、hactool、翻译器等）以 lib*.so 之名随包装进 nativeLibraryDir，必须解出成文件才能运行，所以用传统打包
+    // Helper executables (the interpreter launcher, hactool, the translator and others) ship as lib*.so in nativeLibraryDir and must exist as files to run, so legacy packaging
+    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/*.so'] } }
     buildFeatures { buildConfig true }
     // 正式版签名：钥匙不进仓库，路径与密码从环境变量来（tools/shell_apk.sh release 读本机 ~/.config/dm-android/release.env）；没设就不签
     // Release signing: the key never goes into the repository; path and password come from the environment (tools/shell_apk.sh release reads the
@@ -66,4 +62,32 @@ android {
     buildTypes { release { minifyEnabled false; if (releaseKey) signingConfig signingConfigs.release } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-tasks.named('preBuild').configure { dependsOn(generateStartupStrings, generateLauncherIcon) }
+tasks.named('preBuild').configure { dependsOn(generateStartupStrings) }
+
+// 设备上准备游戏用的脚本树：与 APK 同一份源码，跟着构建打进 assets（dm-src.zip）；脚本在手机上解开后运行。
+// The script tree for the on-device game preparation: the same sources as this build, packed into assets (dm-src.zip); the scripts are unpacked and run on the phone.
+def deviceAssets = layout.buildDirectory.dir('generated/deviceAssets')
+def zipDeviceScripts = tasks.register('zipDeviceScripts', Zip) {
+    archiveFileName = 'dm-src.zip'
+    destinationDirectory = deviceAssets
+    from('../..') {
+        into 'dm'
+        include 'PRODUCT', 'data/**', 'i18n/**', 'shared/**', 'verify/**', 'tools/**', 'gfx/**', 'host/**',
+                'android/assets/**', 'android/tools/**', 'android/device/scripts/**'
+        exclude '**/__pycache__/**', '**/tests/**', '**/*.pyc', '**/.DS_Store', 'gfx/tools/dmsh_xlate/**'
+    }
+}
+// -PdmToolsDir=<目录>：设备工具目录（dm/android/device/assemble_tools.py 组装并校验）。没给就不带准备工具，App 的设置页会提示。
+// -PdmToolsDir=<directory>: the device tools directory (assembled and validated by dm/android/device/assemble_tools.py). Without it the build carries no preparation tools and the setup screen says so.
+if (project.findProperty('dmToolsDir')) {
+    android {
+        sourceSets {
+            main {
+                jniLibs.srcDir(new File(project.property('dmToolsDir'), 'jniLibs'))
+                assets.srcDir(new File(project.property('dmToolsDir'), 'assets'))
+                assets.srcDir(deviceAssets.get().asFile)
+            }
+        }
+    }
+    tasks.named('preBuild').configure { dependsOn(zipDeviceScripts) }
+}

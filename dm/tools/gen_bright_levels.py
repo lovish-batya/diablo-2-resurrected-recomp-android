@@ -12,7 +12,6 @@
 # Usage: gen_bright_levels.py <original game RomFS (Update)> > dm/host/dm_bright_levels.inc
 # Called by dm/host/Makefile at build time, reading the player's own game files directly; the generated table is not committed to the repo (same as dm_vault_tab.h, dm_hud_exp.h).
 import csv, io, json, os, re, sys, collections
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ios', 'tools'))
 import touch_layout
 if len(sys.argv) != 2: sys.exit('用法：gen_bright_levels.py <原版 RomFS（Update）>')
 romfs = sys.argv[1]

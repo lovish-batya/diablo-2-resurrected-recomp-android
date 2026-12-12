@@ -14,7 +14,7 @@
 //   收进囊：这次要提交的角色档里已没有那一串 → 并进盘上状态；放到背包：角色档里已有放好的那一串 → 从盘上状态去掉，之后才发 0x63（0x63 之后的事全在原版存档里）。
 //   都在提交前钩子里判，侧文件与角色档同一次提交原子换入：杀进程只会回到某次提交的一致状态，不丢、不复制。没证明的留着等下一次存盘（服务端拍每 2 秒再请一次）。
 //   开箱放之前先等收进囊的都证明完（同一件不会同时挂着收和放）。
-// 界面：物品栏面板里我们自己的控件（布局 dm/ios/tools/pouch_layout.py）：TouchPouch / TouchStore 两个按钮发 ClosePanel:TouchPouch / TouchStore（空操作，这里当信号收）。
+// 界面：物品栏面板里我们自己的控件（布局 dm/tools/pouch_layout.py）：TouchPouch / TouchStore 两个按钮发 ClosePanel:TouchPouch / TouchStore（空操作，这里当信号收）。
 // 百宝囊框的数字 = 囊里件数，点它出清单（读侧文件来的内容，重进游戏还在；开箱搬完清零）。
 // 只写自己的控件（TouchPouch* / TouchStore）；「自定义」页开关 gem_pick（自动收符文宝石 + 百宝囊框）、store_btn（存放按钮），缺省开，关了整块挪到屏外。
 // 线程：dm_pouch_step 在游戏主线程（dm_world.c）；界面消息回调 dm_pouch_on_uimsg（diag.c）；收 / 放 / 系统提示在服务端拍 dm_pouch_srv_tick（diag.c hud_tick）；
@@ -35,7 +35,7 @@
 //   stow into the pouch: the character save about to be committed no longer contains that bitstream -> merge into the on-disk state; release to the inventory: the character save already contains the placed bitstream -> remove from the on-disk state, and only then send 0x63 (everything after 0x63 lives in the original save).
 //   All decided in the pre-commit hook; the sidecar file and the character save are swapped in atomically in the same commit: killing the process only returns to the consistent state of some commit, nothing lost, nothing duplicated. Unproven entries wait for the next save (the server tick requests one again every 2 seconds).
 //   Before releasing on stash open, wait until everything stowed into the pouch is proven (the same item is never pending both stow and release).
-// UI: our own widgets in the inventory panel (layout dm/ios/tools/pouch_layout.py): the two buttons TouchPouch / TouchStore send ClosePanel:TouchPouch / TouchStore (a no-op, received here as a signal).
+// UI: our own widgets in the inventory panel (layout dm/tools/pouch_layout.py): the two buttons TouchPouch / TouchStore send ClosePanel:TouchPouch / TouchStore (a no-op, received here as a signal).
 // The number on the pouch box = item count in the pouch; tapping it shows the list (contents read from the sidecar file, still there after re-entering the game; reset to zero once the stash-open transfer finishes).
 // Writes only our own widgets (TouchPouch* / TouchStore); 「自定义」(Custom) page switches gem_pick (auto stow runes and gems + pouch box) and store_btn (Deposit button), on by default; when off the whole block is moved off-screen.
 // Threads: dm_pouch_step on the game main thread (dm_world.c); UI message callback dm_pouch_on_uimsg (diag.c); stow / release / system notices in the server tick dm_pouch_srv_tick (hud_tick in diag.c);

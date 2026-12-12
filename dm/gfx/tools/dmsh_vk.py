@@ -25,6 +25,7 @@
 # Binding sources (texture / sampler / storage buffer slots, the c0 / c2 driver banks, c1) use the same decoding as reflect() / decode_tex() in dmsh_build.py.
 # Usage: dmsh_vk.py <Switch package directory> <output directory> [keys...]     environment: XLATE (translator), MAIN (main NSO), J (parallelism), SPIRV_OPT / SPIRV_VAL
 #        dmsh_vk.py --compare <reference .xgs directory> <output directory>    compare byte by byte: identical / different (the different ones split into SPIR-V / binding table / other)
+#        dmsh_vk.py --compare-exact <reference .xgs directory> <output directory>    also reject extra bundles and an empty reference
 import os, re, sys, json, struct, hashlib, shutil, subprocess, tempfile, collections, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,7 +36,7 @@ STAGE_NO = {'vs': 0, 'hs': 1, 'ds': 2, 'gs': 3, 'ps': 4, 'cs': 5}
 TEX_BASE, SAMP_BASE, IMG_BASE = 0x168, 0x568, 0x120   # 同 dmsh_build.py：c[2] 贴图句柄表、采样器句柄表、图像句柄表 | as dmsh_build.py: the texture handle, sampler handle and image handle tables in c[2]
 
 
-def compare(ref, got):
+def compare(ref, got, *, exact=False):
     """逐个比 .xgs：一致 / 不一致（SPIR-V 部分同不同、绑定表同不同）/ 参考里有本次没有 | Compare .xgs one by one: identical / different (whether the SPIR-V part and the binding table differ) / in the reference but not this time"""
     st = collections.Counter(); bad = []
     for f in sorted(os.listdir(ref)):
@@ -52,11 +53,17 @@ def compare(ref, got):
         st['不一致'] += 1; bad.append((f, why))
     print(f'参考 {sum(st.values())} 个：' + '，'.join(f'{k} {v}' for k, v in st.items()))
     for why, n in collections.Counter(w for _, w in bad).most_common(): print(f'  {why}：{n}（例：{next(f for f, w in bad if w == why)}）')
+    if exact:
+        reference = {f for f in os.listdir(ref) if f.endswith('.xgs')}
+        extra = sorted(f for f in os.listdir(got) if f.endswith('.xgs') and f not in reference)
+        if not reference: print('参考着色器为空 / reference shader set is empty')
+        if extra: print(f'额外着色器 / extra shaders: {len(extra)}（例 / example: {extra[0]}）')
+        if not reference or extra: return False
     return st['一致'] == sum(st.values())
 
 
-if len(sys.argv) > 1 and sys.argv[1] == '--compare':
-    sys.exit(0 if compare(sys.argv[2], sys.argv[3]) else 1)
+if len(sys.argv) > 1 and sys.argv[1] in ('--compare', '--compare-exact'):
+    sys.exit(0 if compare(sys.argv[2], sys.argv[3], exact=sys.argv[1] == '--compare-exact') else 1)
 
 dm_dir, out = sys.argv[1:3]; want = set(sys.argv[3:])
 sys.path.insert(0, HERE); import dmsh_facts, pack_game_shaders

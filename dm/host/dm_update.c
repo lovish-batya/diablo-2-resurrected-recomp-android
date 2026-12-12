@@ -1,12 +1,12 @@
 // 选角页的构建号与新版本提示。地址为 3.3.94012 原映像偏移。
-// 画面上的东西全是游戏自己的控件：布局覆盖层在主菜单面板（MainMenuPanel，选角页那一层）下加了七个（dm/ios/tools/touch_layout.py 的 _UPDATE）——
+// 画面上的东西全是游戏自己的控件：布局覆盖层在主菜单面板（MainMenuPanel，选角页那一层）下加了七个（dm/tools/touch_layout.py 的 _UPDATE）——
 //   TouchBuild 构建号（左下角常显）；TouchUpdNote + TouchUpdSmall 普通更新的一行字与小「更新」；
 //   TouchUpdBg / TouchUpdTitle / TouchUpdDesc / TouchUpdBig 建议立即更新的底板、红字标题、说明与大「更新」（「进入游戏」正上方）。
 // 布局里字是空的、按钮与底板在屏幕外；这里在游戏主线程上写字、把要显示的挪回原位。没有这些控件（Mac 宿主跑原版布局）或没人调 dm_update_init = 什么都不做。
 // 两个「更新」按钮发 PanelManager:ClosePanel:TouchUpdate，这里收到后转给外壳登记的回调（iOS：交系统打开安装链接，dm/ios/Sources/dm_update.m）。
 // 联网、比新旧、一天一次都在外壳那边；这里只认 dm_update_offer 给的结果。
 // Build number and new version notice on the character select page. Addresses are offsets in the 3.3.94012 original image.
-// Everything on screen is the game's own widgets: the layout overlay adds seven under the main menu panel (MainMenuPanel, the character select page layer) (_UPDATE in dm/ios/tools/touch_layout.py) -
+// Everything on screen is the game's own widgets: the layout overlay adds seven under the main menu panel (MainMenuPanel, the character select page layer) (_UPDATE in dm/tools/touch_layout.py) -
 //   TouchBuild build number (always shown at the bottom left); TouchUpdNote + TouchUpdSmall the one line of text and small 「更新」(Update) for an ordinary update;
 //   TouchUpdBg / TouchUpdTitle / TouchUpdDesc / TouchUpdBig the backplate, red title, description and large 「更新」(Update) for a recommended immediate update (right above 「进入游戏」(Play)).
 // In the layout the text is empty and the buttons and backplate are off screen; here, on the game main thread, we write the text and move what should be shown back into place. With no such widgets (Mac host running the original layout) or nobody calling dm_update_init = do nothing.

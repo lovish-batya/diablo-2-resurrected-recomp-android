@@ -12,7 +12,7 @@
 #include <math.h>
 
 #include "dm/android/touch_android.c"
-#include "dm/ios/Sources/dm_touch_controls.c"
+#include "dm/shared/touch/dm_touch_controls.c"
 
 _Static_assert(DM_ANDROID_TOUCH_DRAW_FLOATS == 185, "Review the Java/native ABI before changing this test");
 enum { DRAW_JOY = 12, DRAW_SWAP = 13, DRAW_DIFF = 14, DRAW_PICK0 = 15 };
@@ -21,6 +21,9 @@ static unsigned checks, cases;
 static uint64_t test_clock_ns = UINT64_C(100000000000), test_sample;
 static int observed_panel;
 static unsigned panel_calls;
+static int observed_game;
+static uint64_t observed_scene_epoch, observed_world_epoch;
+static unsigned scene_calls;
 
 #define REQUIRE(expression) do { \
     ++checks; \
@@ -41,6 +44,12 @@ static void unexpected_host_call(const char *name) {
  */
 uint64_t now_ns(void) { return test_clock_ns; }
 uint64_t dm_input_samples(void) { return test_sample; }
+int dm_drop_haptic_take(void) { return 0; }
+void front_android_drop_haptic(int tier) { (void)tier; unexpected_host_call(__func__); }
+void dm_touch_game_set_scene(int game, uint64_t scene_epoch, uint64_t world_epoch) {
+    REQUIRE(game == 0 || game == 1);
+    observed_game = game; observed_scene_epoch = scene_epoch; observed_world_epoch = world_epoch; ++scene_calls;
+}
 void dm_cursor_clear(void) {}
 int dm_cursor_pending(void) { return 0; }
 void dm_ui_hand_idle(int idle) { (void)idle; }
@@ -145,6 +154,7 @@ static void fixture(int navigation) {
     frontend = 0; fe_slot = -1; fe_drag = 0; fe_x0 = fe_y0 = 0;
     test_clock_ns = UINT64_C(100000000000); test_sample = 0;
     observed_panel=-1; panel_calls=0; map_hold=-1;
+    observed_game=-1; observed_scene_epoch=observed_world_epoch=0; scene_calls=0;
     dm_tc_set_safe_insets(0, 0); dm_tc_set_edge_bottom(0); dm_tc_set_safe_bottom(0); dm_tc_set_swap_above(0);
     dm_tc_set_panel_state(0); dm_tc_set_tap_box(0); dm_tc_set_cur_stack(0); dm_tc_set_hover_unid(0);
     init_locked();
@@ -386,9 +396,10 @@ static void test_android_swap_release_cancel(void) {
 static void test_android_panel_observation(void) {
     fixture(0);
     dm_android_touch_uimsg(NULL,"UnloadPanel","LoadScreenPanel");
-    REQUIRE(panel_calls==0 && observed_panel==-1);
+    REQUIRE(panel_calls==0 && observed_panel==-1 && scene_calls==0);
     dm_android_touch_uimsg("PanelManager","UnloadPanel","LoadScreenPanel");
     REQUIRE(scene.game==1 && tc.navigation_mode==0 && observed_panel==0 && panel_calls==1);
+    REQUIRE(scene_calls==1 && observed_game==1 && observed_scene_epoch==epoch && observed_world_epoch==world);
     dm_tc_target main=tc.layout.target[DM_TC_MAIN];
     dm_android_touch_event(0,0,main.x,main.y);
     REQUIRE((queue_sample()&DM_BTN_A)!=0);
@@ -396,6 +407,7 @@ static void test_android_panel_observation(void) {
     REQUIRE(head!=tail);
     dm_android_touch_uimsg("PanelManager","OpenPanel","PlayerInventoryExpansionLayout");
     REQUIRE(tc.navigation_mode!=0 && observed_panel==1 && panel_calls==2);
+    REQUIRE(scene_calls==2 && observed_game==0 && observed_scene_epoch==epoch && observed_world_epoch==world);
     REQUIRE(tc.buttons==0 && head==tail && !tc.finger[0].active);
     dm_android_touch_uimsg("PanelManager","UnloadPanel","PlayerInventoryExpansionLayout");
     REQUIRE(tc.navigation_mode==0 && observed_panel==0 && panel_calls==3);

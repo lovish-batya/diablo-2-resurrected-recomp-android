@@ -85,12 +85,146 @@ class ExtractionTests(unittest.TestCase):
         self.assertNotIn("secret", str(error.exception))
         self.assertFalse(any((self.root / "work").glob("keys-*")))
 
+    def test_malformed_master_kek_sources_are_dropped_and_other_lines_kept(self):
+        good = "00" * 16
+        data = ("header_key = " + "11" * 32 + "\r\n"
+                "master_kek_source_05 = " + good + "\n"
+                "master_kek_source_06 = " + "22" * 17 + "\n"
+                "mariko_master_kek_source_0a=" + "33" * 17 + "\r\n"
+                "mariko_master_kek_source_0b = " + good + "\n"
+                "master_key_00 = " + "44" * 16 + "\n"
+                "master_kek_source_zz = " + "55" * 17 + "\n"
+                "not a key line\n").encode()
+        result = extract_game.normalize_keys(data)
+        self.assertEqual(result, ("header_key = " + "11" * 32 + "\r\n"
+                                  "master_kek_source_05 = " + good + "\n"
+                                  "mariko_master_kek_source_0b = " + good + "\n"
+                                  "master_key_00 = " + "44" * 16 + "\n"
+                                  "master_kek_source_zz = " + "55" * 17 + "\n"
+                                  "not a key line\n").encode())
+        self.assertEqual(extract_game.normalize_keys(b""), b"")
+        self.assertEqual(extract_game.normalize_keys(b"key material"), b"key material")
+
+    def test_staged_key_copy_is_normalized_and_source_is_unchanged(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        package.touch()
+        original = ("master_key_00 = " + "44" * 16 + "\nmaster_kek_source_06 = " + "22" * 17 + "\n").encode()
+        keys.write_bytes(original)
+        seen = []
+
+        def fake_hactool(args, **kwargs):
+            seen.append(Path(args[args.index("-k") + 1]).read_bytes())
+            return subprocess.CompletedProcess(args, 1, stdout=b"")
+
+        with mock.patch.object(extract_game.subprocess, "run", side_effect=fake_hactool):
+            with self.assertRaises(RuntimeError):
+                extract_game.extract([package], keys, self.root / "out", self.root / "work", "hactool",
+                                     use_default_title_keys=False)
+        self.assertEqual(seen, [("master_key_00 = " + "44" * 16 + "\n").encode()])
+        self.assertEqual(keys.read_bytes(), original)
+
+    def test_oversized_key_file_is_rejected(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        package.touch()
+        keys.write_bytes(b"a" * (extract_game.KEY_LIMIT + 1))
+        with self.assertRaisesRegex(ValueError, "too large"):
+            extract_game.extract([package], keys, self.root / "out", self.root / "work", "hactool",
+                                 use_default_title_keys=False)
+        self.assertFalse(any((self.root / "work").glob("keys-*")))
+
     def test_key_diagnostic_reports_name_without_value(self):
         keys = self.root / "prod.keys"
         keys.write_text("bad_entry = 11223344\n")
         hint = extract_game.key_error_hint(b"Key (11223344) must be 16 bytes", keys)
         self.assertIn("bad_entry", hint)
         self.assertNotIn("11223344", hint)
+
+    def test_selected_title_keys_override_default_and_are_removed_after_failure(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        selected = self.root / "selected.keys"
+        default = self.root / ".switch" / "title.keys"
+        package.touch()
+        keys.touch()
+        selected.write_bytes(b"selected title key\n")
+        default.parent.mkdir()
+        default.write_bytes(b"default title key\n")
+        workspace = self.root / "work"
+
+        def fake_hactool(args, **kwargs):
+            staged = Path(args[args.index("-k") + 1]).parent / "title.keys"
+            self.assertEqual(staged.read_bytes(), b"selected title key\n")
+            return subprocess.CompletedProcess(args, 1, stdout=b"selected title key")
+
+        with mock.patch.object(extract_game.subprocess, "run", side_effect=fake_hactool), \
+             mock.patch.object(extract_game.Path, "home", return_value=self.root):
+            with self.assertRaises(RuntimeError) as error:
+                extract_game.extract([package], keys, self.root / "out", workspace, "hactool",
+                                     title_keys=selected)
+        self.assertNotIn("selected title key", str(error.exception))
+        self.assertEqual(selected.read_bytes(), b"selected title key\n")
+        self.assertFalse(any(workspace.glob("keys-*")))
+
+    def test_default_title_keys_can_be_disabled(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        default = self.root / ".switch" / "title.keys"
+        package.touch()
+        keys.touch()
+        default.parent.mkdir()
+        default.write_bytes(b"default title key\n")
+
+        def fake_hactool(args, **kwargs):
+            staged = Path(args[args.index("-k") + 1]).parent / "title.keys"
+            self.assertEqual(staged.read_bytes(), b"")
+            return subprocess.CompletedProcess(args, 1, stdout=b"")
+
+        with mock.patch.object(extract_game.subprocess, "run", side_effect=fake_hactool), \
+             mock.patch.object(extract_game.Path, "home", return_value=self.root):
+            with self.assertRaises(RuntimeError):
+                extract_game.extract([package], keys, self.root / "out", self.root / "work",
+                                     "hactool", use_default_title_keys=False)
+
+    def test_default_title_keys_remain_available(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        default = self.root / ".switch" / "title.keys"
+        package.touch()
+        keys.touch()
+        default.parent.mkdir()
+        default.write_bytes(b"default title key\n")
+
+        def fake_hactool(args, **kwargs):
+            staged = Path(args[args.index("-k") + 1]).parent / "title.keys"
+            self.assertEqual(staged.read_bytes(), b"default title key\n")
+            return subprocess.CompletedProcess(args, 1, stdout=b"")
+
+        with mock.patch.object(extract_game.subprocess, "run", side_effect=fake_hactool), \
+             mock.patch.object(extract_game.Path, "home", return_value=self.root):
+            with self.assertRaises(RuntimeError):
+                extract_game.extract([package], keys, self.root / "out", self.root / "work",
+                                     "hactool")
+
+    def test_missing_selected_title_keys_are_rejected_before_staging(self):
+        package, keys = self.root / "base.nsp", self.root / "prod.keys"
+        package.touch()
+        keys.touch()
+        workspace = self.root / "work"
+        with self.assertRaisesRegex(ValueError, "selected title.keys"):
+            extract_game.extract([package], keys, self.root / "out", workspace, "hactool",
+                                 title_keys=self.root / "missing.keys")
+        self.assertFalse(workspace.exists())
+
+    def test_selected_title_keys_disappearing_does_not_fall_back(self):
+        package, keys, selected = (self.root / name for name in
+                                   ("base.nsp", "prod.keys", "selected.keys"))
+        for path in (package, keys, selected):
+            path.touch()
+        workspace = self.root / "work"
+        with mock.patch.object(extract_game.Path, "read_bytes", side_effect=FileNotFoundError), \
+             mock.patch.object(extract_game.subprocess, "run") as hactool:
+            with self.assertRaises(FileNotFoundError):
+                extract_game.extract([package], keys, self.root / "out", workspace, "hactool",
+                                     title_keys=selected)
+        hactool.assert_not_called()
+        self.assertFalse(any(workspace.glob("keys-*")))
 
     def test_existing_output_is_not_modified(self):
         package, keys, output = self.root / "base.nsp", self.root / "prod.keys", self.root / "out"

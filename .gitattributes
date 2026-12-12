@@ -1,0 +1,7 @@
+# These files are hashed byte-for-byte by the prebuilt Android tools.
+/dm/gfx/tools/dmsh_xlate/Program.cs text eol=lf
+/dm/gfx/tools/dmsh_xlate/dmsh_xlate.csproj text eol=lf
+/dm/gfx/tex/nvn_deswizzle.c text eol=lf
+/dm/gfx/tex/nvn_deswizzle.h text eol=lf
+/dm/gfx/nvn/nvn_tex.c text eol=lf
+/dm/gfx/nvn/nvn_tex.h text eol=lf

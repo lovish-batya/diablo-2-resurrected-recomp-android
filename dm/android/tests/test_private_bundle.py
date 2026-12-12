@@ -21,7 +21,7 @@ class PrivateBundleTest(unittest.TestCase):
         cls.java = str(Path(os.environ["JAVA_HOME"]) / "bin/java")
         javac = str(Path(os.environ["JAVA_HOME"]) / "bin/javac")
         subprocess.run([javac, "-d", cls.classes.name,
-                        str(DM / "android/app/src/main/java/com/xiaoboluo/d2r/PrivateBundle.java"),
+                        str(DM / "android/app/src/main/java/com/lovish/d2rmobile/PrivateBundle.java"),
                         str(DM / "android/tests/PrivateBundleHarness.java")], check=True)
 
     @classmethod
@@ -48,7 +48,7 @@ class PrivateBundleTest(unittest.TestCase):
         bundle.build(data, runtime, self.archive, "test")
 
     def run_bundle(self, product="test", progress=False):
-        return subprocess.run([self.java, "-cp", self.classes.name, "com.xiaoboluo.d2r.PrivateBundleHarness",
+        return subprocess.run([self.java, "-cp", self.classes.name, "com.lovish.d2rmobile.PrivateBundleHarness",
                                str(self.archive), str(self.storage), product] + (["progress"] if progress else []),
                               text=True, capture_output=True)
 

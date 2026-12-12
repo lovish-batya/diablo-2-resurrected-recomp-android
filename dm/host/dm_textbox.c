@@ -1,12 +1,12 @@
 // 普通文字框里的注释颜色码。
-// 物品注释（dm/ios/tools/annot_strings.py）把带颜色码的注释写进了原版名字键：说明框（TooltipsPanel）、聊天（ChatListWidget）认颜色码，
+// 物品注释（dm/tools/annot_strings.py）把带颜色码的注释写进了原版名字键：说明框（TooltipsPanel）、聊天（ChatListWidget）认颜色码，
 // 文字框 TextBoxWidget 只有样式里设了 pipeCharacterBehavior: handle 才认（聊天区那几行）；不设的（编年史列表等）把 U+E07E 原样画成「*5」、
 // 换行画成空格（游戏加载时 ÿc 已换成私用区字符 U+E07E；编年史列表真机实测）。
 // 生成器同时出一张对照表（覆盖层变体目录根上的 dm_textbox_plain.tsv，规则见 dm_textbox_core.c）。这里挂在文字框「文字变了」的入口
 // （main+0xadc434，325 个调用点；观测门 14，x0 = 控件，原文在 +0x88 / 长 +0x90，原函数随后按 +0x88 重排）：按表改写原文。
 // 注释开关关着时覆盖层里没有这张表，门直接返回，所有文字框原样。只在游戏主线程（界面线程）上触发。
 // Annotation color codes in ordinary text boxes.
-// Item annotations (dm/ios/tools/annot_strings.py) wrote annotations with color codes into the original game's name keys: tooltips (TooltipsPanel) and chat (ChatListWidget) understand color codes,
+// Item annotations (dm/tools/annot_strings.py) wrote annotations with color codes into the original game's name keys: tooltips (TooltipsPanel) and chat (ChatListWidget) understand color codes,
 // while the text box TextBoxWidget only does when its style sets pipeCharacterBehavior: handle (the chat area lines); those without it (chronicle list etc.) draw U+E07E literally as "*5" and
 // draw newlines as spaces (at load time the game has already replaced ÿc with the private-use character U+E07E; measured on a real device in the chronicle list).
 // The generator also emits a mapping table (dm_textbox_plain.tsv at the root of the overlay variant directory; rules in dm_textbox_core.c). Here we hook the text box "text changed" entry

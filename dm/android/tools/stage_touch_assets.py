@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'ios/tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared'))
 import overlay_contract
 
 
@@ -51,7 +51,7 @@ def stage(native_art, hud, overlay):
     # 技能钮底座（仓库自带的项目美术，不是游戏资源；iOS 同一张 ControlArt/dm_mobile_socket.png）一并放进 touchart，manifest 覆盖它。
     # The skill-button socket (project art shipped in the repository, not game art; the same ControlArt/dm_mobile_socket.png as iOS) goes
     # into touchart too, so the manifest covers it.
-    socket = Path(__file__).resolve().parents[3] / 'dm/ios/Sources/ControlArt/dm_mobile_socket.png'
+    socket = Path(__file__).resolve().parents[3] / 'dm/android/assets/dm_mobile_socket.png'
     if not socket.is_file() or socket.is_symlink():
         raise ValueError('missing or unsafe socket art: dm_mobile_socket.png')
     shutil.copyfile(socket, overlay / 'touchart' / 'dm_mobile_socket.png')

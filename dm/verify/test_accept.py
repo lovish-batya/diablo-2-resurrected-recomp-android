@@ -30,7 +30,7 @@ class AcceptTests(unittest.TestCase):
         self.write('dm/ios/run.sh', 'echo "替身 iOS 构建 $*"\n')   # ⑧ iOS 构建项的替身 | ⑧ Stand-in for the iOS build item
         self.write('dm/verify/opmode.sh', 'echo "OPMODE ${OPMODE_RES:-OK} 替身"; [ "${OPMODE_RES:-OK}" = OK ]\n')   # ⑩ 局内切运行模式的替身 | ⑩ Stand-in for the in-game operation mode switch
         self.write('dm/verify/touchchain.sh', 'echo "TOUCHCHAIN $1 OK 用时 0 秒"\n')
-        gen = self.root / 'dm/ios/tools/gen_romfs_overlay.py'; gen.parent.mkdir(parents=True, exist_ok=True)   # ⑨ 起跑前生成界面覆盖层的替身（python 脚本，不走 write 的 bash 头） | ⑨ Stand-in for generating the UI overlay before the run (a python script, not using write's bash header)
+        gen = self.root / 'dm/tools/gen_romfs_overlay.py'; gen.parent.mkdir(parents=True, exist_ok=True)   # ⑨ 起跑前生成界面覆盖层的替身（python 脚本，不走 write 的 bash 头） | ⑨ Stand-in for generating the UI overlay before the run (a python script, not using write's bash header)
         gen.write_text('import os, sys\nif os.environ.get("GEN_RC"): sys.exit("替身：覆盖层生成失败")\nos.makedirs(sys.argv[2], exist_ok=True)\n')
         for case in ['move', 'inv_tap', 'inv_long_press']:
             case_dir = self.verify / 'touchcases' / case

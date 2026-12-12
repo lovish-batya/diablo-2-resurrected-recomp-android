@@ -48,7 +48,7 @@ def main():
             raise ValueError(f"device checksum mismatch; partial file left at {partial}")
         subprocess.run(adb + ["shell", "mv", partial, final], check=True)
         subprocess.run(adb + ["shell", "am", "start", "-n",
-                              args.package + "/com.xiaoboluo.d2r.DmActivity"], check=True)
+                              args.package + "/com.lovish.d2rmobile.DmActivity"], check=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"deployment failed: {exc}", file=sys.stderr)
         return 1

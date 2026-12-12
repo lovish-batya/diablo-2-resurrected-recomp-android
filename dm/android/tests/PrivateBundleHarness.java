@@ -1,5 +1,5 @@
 // 从宿主测试驱动私人资源包暂存。 | Drive private bundle staging from host tests.
-package com.xiaoboluo.d2r;
+package com.lovish.d2rmobile;
 
 import java.io.File;
 import java.io.IOException;

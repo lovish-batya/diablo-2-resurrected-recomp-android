@@ -1,4 +1,4 @@
-package com.xiaoboluo.d2r;
+package com.lovish.d2rmobile;
 
 // 角色名的 UTF-8 字节限制、UTF-16 截断及数字溢出边界。
 // UTF-8 name limits, UTF-16 truncation, and numeric overflow boundaries.

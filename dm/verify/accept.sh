@@ -154,7 +154,7 @@ func_cases() {
   # A token pool limits concurrency (FUNC_JOBS, default 2; written the same way as shotgate): with 8 cases started at once, each case's startup loading is stretched 4–5 times (measured on the second Mac: 2.8 s to take down the loading screen when run alone,
   # 11–14 s with 8 in parallel), so the 20 s limit was catching the parallel startup rather than the case itself; after fast-forward each case takes 4–5 s alone, and with batches of 2 the total wall clock of this item is about 30 s; on the second Mac (12 cores) with 6 background hosts + batches of 3 it is still 15–22 s, hence 2
   # Functional cases run on the same UI overlay as the iOS app: generated once before starting (idempotent, about 3 seconds) and shared by all cases; does not depend on the ordering of (8) iOS build
-  python3 "$HERE/../ios/tools/gen_romfs_overlay.py" "${DM_ROMFS_SRC:-${DM_ROOT:-$HOME/dm-work}/data/switch/3.3.94012/Update/RomFS}" "$L/romfs_overlay" > /dev/null 2>"$L/func_overlay.err" || { echo "FUNCFAIL 界面覆盖层生成失败：$(tail -1 "$L/func_overlay.err")"; echo 'FUNC 0/0'; return 1; }
+  python3 "$HERE/../tools/gen_romfs_overlay.py" "${DM_ROMFS_SRC:-${DM_ROOT:-$HOME/dm-work}/data/switch/3.3.94012/Update/RomFS}" "$L/romfs_overlay" > /dev/null 2>"$L/func_overlay.err" || { echo "FUNCFAIL 界面覆盖层生成失败：$(tail -1 "$L/func_overlay.err")"; echo 'FUNC 0/0'; return 1; }
   export DM_ROMFS_OVERLAY="$L/romfs_overlay"
   local sem="$L/func.sem.$$"; mkfifo "$sem" || return 1; exec 8<>"$sem"; rm -f "$sem"
   for _ in $(seq 1 "${FUNC_JOBS:-2}"); do echo >&8; done

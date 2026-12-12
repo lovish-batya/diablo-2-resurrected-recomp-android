@@ -10,7 +10,7 @@ import sys
 import unittest
 
 DM = Path(__file__).resolve().parents[2]
-SEARCH = [DM / "tools", DM / "ios" / "tools", DM / "gfx" / "tools", DM / "tools" / "winlf", DM / "android" / "tools", DM / "verify"]
+SEARCH = [DM / "tools", DM / "shared", DM / "i18n", DM / "ios" / "tools", DM / "gfx" / "tools", DM / "tools" / "winlf", DM / "android" / "tools", DM / "verify"]
 S2ARM_BUNDLED = {"PIL", "numpy", "lz4", "capstone"}   # S2Arm launchers/macos/requirements-runtime.txt
 ROOTS = ["d2rm_pack.py", "d2rm_android.py"]
 

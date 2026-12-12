@@ -2497,10 +2497,10 @@ static void ui_map_geom_pump(module_t *m, uint64_t root) {
 }
 int dm_ui_map_geom(float *cell) { uint64_t v = atomic_load(&g_mapgeom); uint32_t cb = (uint32_t)v; memcpy(cell, &cb, 4); return (int)(v >> 32); }
 // 顶部首领血条的百分比（接在血条右边同一行，取整）。布局覆盖层把手柄版挂在目标头顶的血条挪到了顶部，并在条右边加了空字的 TouchBossPct
-// （dm/ios/tools/touch_layout.py _boss_bar_top）；这里每帧把进度条控件（HealthBarWidget，虚表 main+0x2089650）自己的比例 +0x154 写成「NN%」——
+// （dm/tools/touch_layout.py _boss_bar_top）；这里每帧把进度条控件（HealthBarWidget，虚表 main+0x2089650）自己的比例 +0x154 写成「NN%」——
 // 与条同一个数（游戏已按整百分比截断：客户端生命 126/128 = 98.4% → 0.98），不另算。面板没开 / 控件不在（Mac 宿主跑原版布局）什么都不做。
 // Percentage for the top boss health bar (on the same line to the right of the bar, rounded to an integer). The layout overlay moved the controller version's health bar, which hangs above the target's head, to the top, and added an empty-text TouchBossPct to the right of the bar
-// (dm/ios/tools/touch_layout.py _boss_bar_top); here, every frame, the progress bar widget's (HealthBarWidget, vtable main+0x2089650) own ratio at +0x154 is written out as "NN%" -
+// (dm/tools/touch_layout.py _boss_bar_top); here, every frame, the progress bar widget's (HealthBarWidget, vtable main+0x2089650) own ratio at +0x154 is written out as "NN%" -
 // the same number as the bar (the game has already truncated to whole percent: client life 126/128 = 98.4% → 0.98), not computed separately. If the panel is not open / the widget is absent (the Mac host runs the original game's layout), do nothing.
 static void ui_boss_pct_pump(module_t *m, uint64_t root) {
     uint64_t panel = ui_panel(root, "HUDMonsterHealth"); if (!panel || !*(uint8_t *)(panel + 0x50)) return;

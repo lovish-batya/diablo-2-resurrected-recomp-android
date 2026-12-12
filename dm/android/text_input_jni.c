@@ -118,7 +118,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *java_vm, void *reserved) {
     (void)reserved;
     JNIEnv *env;
     if ((*java_vm)->GetEnv(java_vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
-    jclass local = (*env)->FindClass(env, "com/xiaoboluo/d2r/DmActivity");
+    jclass local = (*env)->FindClass(env, "com/lovish/d2rmobile/DmActivity");
     if (!local) return JNI_ERR;
     activity_class = (*env)->NewGlobalRef(env, local);
     (*env)->DeleteLocalRef(env, local);
@@ -207,7 +207,7 @@ int front_android_text_input(const char *title, const char *sub, const char *gui
     return accepted;
 }
 
-JNIEXPORT void JNICALL Java_com_xiaoboluo_d2r_DmActivity_nativeTextResult(
+JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeTextResult(
     JNIEnv *env, jclass cls, jlong id, jboolean accepted, jstring text) {
     (void)cls;
     pthread_mutex_lock(&input_lock);

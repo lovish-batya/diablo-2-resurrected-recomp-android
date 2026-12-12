@@ -36,10 +36,11 @@
 # It does the same as d2rm_pack.py (the iOS shell): the game program is rewritten for the Android target, and the shaders become the bundles Vulkan uses (dm/gfx/tools/dmsh_vk.py) instead of a Metal library.
 # HarmonyOS: d2rm_android.py --target ohos <game files directory> <output directory> writes <output directory>/harmony/dm/: the game program is rewritten for HarmonyOS (out/ cannot be shared with Android), the shader bundles are the same as Android's,
 #   plus ui-art/ (9 skill-button labels lbl_* and 9 skill silhouettes sil_*, taken from the bottom-bar art generator's output); copy the dm folder into a "D2R Mobile" folder on the phone next to the data folder with the game resources, and pick that folder when the app asks to import.
-import hashlib, os, shutil, struct, subprocess, sys, time
+import hashlib, os, shutil, struct, subprocess, sys, time, zipfile
 
-HERE = os.path.dirname(os.path.abspath(__file__)); DM = os.path.dirname(HERE); IOS = os.path.join(DM, 'ios'); GT = os.path.join(DM, 'gfx', 'tools')
-sys.path.insert(0, HERE); from d2rm_pack import ROOT, PY, MODS, say, die, run, step, game_layout, place_xlate, xlate_ready, xlate_prebuilt, read_shell, plat, place_deswizzle   # 共用 iOS 壳工具的执行与跳步框架（含 Windows 换行处理） | the run-and-skip framework shared with the iOS shell tool (including the Windows line-ending handling)
+HERE = os.path.dirname(os.path.abspath(__file__)); DM = os.path.dirname(HERE); GT = os.path.join(DM, 'gfx', 'tools')
+sys.path.insert(0, HERE); from d2rm_common import ROOT, PY, MODS, say, mark, die, run, step, game_layout, place_xlate, xlate_ready, xlate_prebuilt, read_shell, plat, place_deswizzle
+import android_tools_bundle
 
 
 # 有预编的着色器翻译工具（--shell 给的壳 zip 里这个平台的那份，或环境变量 DM_XLATE_PREBUILT）就不用 .NET SDK：
@@ -52,7 +53,10 @@ def check_env(game, z=None):
         try: __import__(m)
         except Exception: bad.append('Python 包 %s：%s -m pip install pillow numpy lz4 capstone' % (m, PY))
     dotnet = None
-    if not xlate_prebuilt(z):
+    # DM_XLATE_EXE：别处已备好的翻译工具可执行文件（手机上由 App 自带，不能把它拷进可写目录再运行）| DM_XLATE_EXE: a translator executable provided elsewhere (on the phone the App carries it; it cannot be copied into a writable directory and run)
+    if os.environ.get('DM_XLATE_EXE'):
+        if not os.access(os.environ['DM_XLATE_EXE'], os.X_OK): bad.append('DM_XLATE_EXE 不是可执行文件 / DM_XLATE_EXE is not an executable: %s' % os.environ['DM_XLATE_EXE'])
+    elif not xlate_prebuilt(z):
         dotnet = shutil.which('dotnet') or (os.path.expanduser('~/.dotnet/dotnet') if os.path.exists(os.path.expanduser('~/.dotnet/dotnet')) else None)
         if not dotnet: bad.append('.NET SDK（dotnet）：https://dotnet.microsoft.com/download' + ('' if z else '；或者用 --shell 给出同一发布版的壳 zip（发布页的 D2RMobile-shell-build-input.zip），改用里面预编的翻译工具'))
     # 贴图解排布库：界面素材脚本（romfs_art.py 等）读游戏贴图要用。壳里有这个平台的预编版（Tools/deswizzle/<平台>/）就用它；
@@ -67,8 +71,9 @@ def check_env(game, z=None):
     if shutil.which('spirv-opt') and b'--trim-capabilities' not in subprocess.run(['spirv-opt', '--help'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout:
         bad.append('spirv-opt 版本太旧（%s，没有 --trim-capabilities）：换新版 Vulkan SDK 的（spirv-opt --help 里要有这一项）；安卓 NDK 自带的那份也太旧，别让它排在 PATH 前面' % shutil.which('spirv-opt'))
     sys.path.insert(0, GT); import pack_builtin_queries
-    try: pack_builtin_queries.find_glslc(None)
-    except SystemExit: bad.append('glslc：Vulkan SDK 或安卓 NDK 里都有（Mac 上 brew install shaderc），也可以用环境变量 GLSLC 指过去')
+    if not os.environ.get('DM_QUERY_SPV_DIR'):   # 预编的查询核（DM_QUERY_SPV_DIR）不需要 glslc | prebuilt query kernels (DM_QUERY_SPV_DIR) need no glslc
+        try: pack_builtin_queries.find_glslc(None)
+        except SystemExit: bad.append('glslc：Vulkan SDK 或安卓 NDK 里都有（Mac 上 brew install shaderc），也可以用环境变量 GLSLC 指过去')
     for f in ('ExeFS/main', 'ExeFS/sdk', 'RomFS/data/build_manifest.psv'):
         if not os.path.isfile(os.path.join(game, f)): bad.append('游戏文件 %s（在 %s 下没找到）' % (f, game))
     if bad: die('还缺 %d 项：\n  - %s' % (len(bad), '\n  - '.join(bad)))
@@ -86,9 +91,26 @@ def check_env(game, z=None):
 # Shell and source must be from the same release: a different product code stops here (the same rule as d2rm_pack.py), so a translator from another release cannot make mismatched shaders.
 def open_shell_tools(shell, P):
     if not os.path.isfile(shell): die('没有这个壳文件：%s' % shell)
-    z, _, _, info, _ = read_shell(shell)
-    if info.get('PRODUCT') != P: die('壳与这份源码不是同一版：壳的产物代号是 %s，这份源码是 %s。请用与源码同一个发布版本的壳 zip' % (info.get('PRODUCT'), P))
-    if not xlate_prebuilt(z): say('壳里没有 %s 的预编着色器翻译工具，照旧用 .NET SDK 编' % plat())
+    try:
+        z = zipfile.ZipFile(shell)
+        if android_tools_bundle.METADATA in z.namelist():
+            try: z.android_translator_source = android_tools_bundle.validate(z, P)
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile):
+                z.close()
+                raise
+        else:
+            z.close()
+            z, _, _, info, _ = read_shell(shell)
+            if info.get('PRODUCT') != P:
+                z.close()
+                die('壳与这份源码不是同一版：壳的产物代号是 %s，这份源码是 %s。请用与源码同一个发布版本的壳 zip' % (info.get('PRODUCT'), P))
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+        die('安卓工具包无效 / invalid Android tool bundle: %s' % error)
+    try:
+        if not xlate_prebuilt(z): say('壳里没有 %s 的预编着色器翻译工具，照旧用 .NET SDK 编' % plat())
+    except SystemExit:
+        z.close()
+        raise
     return z
 
 
@@ -178,30 +200,33 @@ def main():
         try: rec = open(os.path.join(out, 'build_src.sha256')).read().split()[0]
         except (OSError, IndexError): return False
         return rec == src and all(os.path.isfile(os.path.join(out, m + '.patched.bin')) and os.path.isfile(os.path.join(out, m + '.gates.tsv')) for m in MODS)
-    step('改写游戏程序', patched, patch)
+    mark('patch'); step('改写游戏程序', patched, patch)
     os.makedirs(os.path.join(stage, 'out'))
     for f in sorted(os.listdir(out)):
         if not f.endswith('.log'): shutil.copyfile(os.path.join(out, f), os.path.join(stage, 'out', f))
 
     # 二、界面素材、技能图标索引与几张数据表
     # 2. UI art, the skill icon index and a few data tables
-    say('从游戏文件生成界面素材（输入没变会自己跳过）')
-    run([PY, os.path.join(IOS, 'tools', 'gen_assets.py'), romfs], cwd=IOS, env={'DM_ROMFS_SRC': romfs}, log=os.path.join(stage, 'gen_assets.log'), what='生成界面素材')
+    mark('assets'); say('从游戏文件生成界面素材（输入没变会自己跳过）')
+    assets = os.path.abspath(os.environ.get('DM_GEN_ASSETS') or os.path.join(ROOT, 'build', 'cache', 'dm', 'android-assets'))
+    native_art = os.path.abspath(os.environ.get('DM_NATIVE_ART_DIR') or os.path.join(assets, 'native_art'))
+    art_env = {'DM_ROMFS_SRC': romfs, 'DM_GEN_ASSETS': assets, 'DM_NATIVE_ART_DIR': native_art}
+    run([PY, os.path.join(HERE, 'gen_assets.py'), romfs], cwd=DM, env=art_env, log=os.path.join(stage, 'gen_assets.log'), what='生成界面素材')
     gen = os.path.join(stage, 'gen'); os.makedirs(gen)
-    run([PY, os.path.join(IOS, 'tools', 'native_art', 'generate.py'), romfs, '--output-dir', gen], what='生成技能图标')
-    for name, gen_py in (('dm_vault_tab.h', 'gen_vault_table.py'), ('dm_hud_exp.h', 'gen_hud_exp.py')):
-        with open(os.path.join(gen, name), 'w', encoding='utf-8') as f: f.write(run([PY, os.path.join(IOS, 'tools', gen_py), romfs], what='生成 ' + name))
-    sys.path.insert(0, os.path.join(IOS, 'tools')); import shell_stubs
+    run([PY, os.path.join(HERE, 'native_art', 'generate.py'), romfs, '--output-dir', gen], what='生成技能图标')
+    for name, script in (('dm_vault_tab.h', 'gen_vault_table.py'), ('dm_hud_exp.h', 'gen_hud_exp.py')):
+        with open(os.path.join(gen, name), 'w', encoding='utf-8') as f: f.write(run([PY, os.path.join(HERE, script), romfs], what='生成 ' + name))
+    import shell_stubs
     say('数据表：经验 %d、部位 %d、仓库条目 %d、套装 %d、技能索引 %d' % shell_stubs.data(None, os.path.join(stage, 'derived.tsv'), gen))
 
     # 三、覆盖层（触屏布局、界面底图）+ 技能图集与 HUD 小图，最后写清单（App 启动时逐文件核对）
     # 3. Overlay (touch layout, UI base art) + skill atlases and small HUD images, then write the manifest (the App checks it file by file at startup)
-    say('生成覆盖层')
+    mark('overlay'); say('生成覆盖层')
     # 安卓没有 iCloud（自定义页那一行只有 iOS / Mac 的 cloud_ios.m 读）：DM_OVERLAY_NO_ICLOUD=1 让 touch_layout.py 不出这一行
     # Android has no iCloud (only iOS / Mac cloud_ios.m reads that Custom page row): DM_OVERLAY_NO_ICLOUD=1 makes touch_layout.py leave the row out
-    run([PY, os.path.join(IOS, 'tools', 'gen_romfs_overlay.py'), romfs, os.path.join(stage, 'overlay')], cwd=IOS, env=dict({'DM_ROMFS_SRC': romfs}, **({'DM_OVERLAY_NO_ICLOUD': '1'} if T == 'android' else {})), log=os.path.join(stage, 'gen_overlay.log'), what='生成覆盖层')
+    run([PY, os.path.join(HERE, 'gen_romfs_overlay.py'), romfs, os.path.join(stage, 'overlay')], cwd=DM, env=dict(art_env, **({'DM_OVERLAY_NO_ICLOUD': '1'} if T == 'android' else {})), log=os.path.join(stage, 'gen_overlay.log'), what='生成覆盖层')
     sys.path.insert(0, os.path.join(DM, 'android', 'tools')); import stage_touch_assets
-    hud = os.path.join(IOS, 'Gen', 'assets', 'NativeHUD', 'v4', 'hud_v4_ui')
+    hud = os.path.join(assets, 'NativeHUD', 'v4', 'hud_v4_ui')
     stage_touch_assets.stage(os.path.join(gen, 'TouchArt'), hud, os.path.join(stage, 'overlay'))
     if T == 'ohos':   # 鸿蒙前端从 ui-art/ 取技能键标签与技能剪影（剪影是彩色原图，银灰在绘制时做，同 iOS） | the HarmonyOS front end takes the skill-button labels and skill silhouettes from ui-art/ (the silhouettes are the colour originals; the silver is applied when drawing, as on iOS)
         os.makedirs(os.path.join(stage, 'ui-art'))
@@ -217,11 +242,16 @@ def main():
         for line in run([PY, os.path.join(HERE, 'dmx.py'), 'list', 'data:data/hd/shaders/*.bin'], env=e, what='列着色器包').splitlines():
             p = line.split('\t')[0]
             if p: run([PY, os.path.join(HERE, 'dmx.py'), 'get', p, os.path.join(packs, os.path.basename(p))], env=e, what='取着色器包 ' + p)
-    step('取着色器包（162 个）', lambda: os.path.isdir(packs) and len(os.listdir(packs)) == 162, get_packs)
+    mark('shader-packs'); step('取着色器包（162 个）', lambda: os.path.isdir(packs) and len(os.listdir(packs)) == 162, get_packs)
     xl = os.path.join(ROOT, 'build', 'gfx', 'dmsh_xlate'); exe = os.path.join(xl, 'dmsh_xlate.exe' if os.name == 'nt' else 'dmsh_xlate')
-    step('编译着色器翻译工具', lambda: os.path.isfile(exe) and xlate_ready(xl, z),
-         lambda: place_xlate(xl, z) or run([dotnet, 'publish', os.path.join(GT, 'dmsh_xlate'), '-c', 'Release', '-o', xl, '-v', 'quiet'], what='编译着色器翻译工具'))
-    sh = os.path.join(stage, 'shaders'); t0 = time.time(); say('翻译全部着色器（约 2 分钟）')
+    if os.environ.get('DM_XLATE_EXE'): exe = os.path.abspath(os.environ['DM_XLATE_EXE']); say('着色器翻译工具：用 DM_XLATE_EXE 指定的 | shader translator: from DM_XLATE_EXE')
+    else:
+        step('编译着色器翻译工具', lambda: os.path.isfile(exe) and xlate_ready(xl, z),
+             lambda: place_xlate(xl, z) or run([dotnet, 'publish', os.path.join(GT, 'dmsh_xlate'), '-c', 'Release', '-o', xl, '-v', 'quiet'], what='编译着色器翻译工具'))
+    if z and hasattr(z, 'android_translator_source'):
+        try: android_tools_bundle.check_translator(exe, z.android_translator_source)
+        except (OSError, ValueError, subprocess.SubprocessError) as error: die('预编翻译工具无效 / invalid prebuilt translator: %s' % error)
+    sh = os.path.join(stage, 'shaders'); t0 = time.time(); mark('translate'); say('翻译全部着色器（约 2 分钟）')
     run([PY, os.path.join(GT, 'dmsh_vk.py'), packs, sh], env={'XLATE': exe, 'MAIN': os.path.join(game, 'ExeFS', 'main'), 'WORK': stage}, log=os.path.join(stage, 'shaders.log'), what='翻译着色器')
     q = os.path.join(stage, 'queries'); run([PY, os.path.join(GT, 'pack_builtin_queries.py'), '--output', q], what='编查询核')
     for f in os.listdir(q):
@@ -229,7 +259,7 @@ def main():
     n = len([f for f in os.listdir(sh) if f.endswith('.xgs')]); say('着色器 %d 个（%d 秒）' % (n, time.time() - t0))
     # 预热种子（可选）随着色器包走：首次启动在第一场战斗之前就建好种子里的管线（dm/android/README.zh-CN.md「着色器包」一节）
     # The warm-up seed (optional) travels with the shader bundles: a first launch builds its pipelines before the first fight ("Shader bundles" in dm/android/README.md)
-    seed_digest = warm_seed(seed, sh)
+    seed_digest = warm_seed(seed, sh); mark('finish')
 
     # 五、放到输出目录：先写在旁边，齐了再换上（中途失败不留半份）
     # 5. Put it in the output directory: write it alongside first and swap it in once complete (a failure halfway leaves no half copy)

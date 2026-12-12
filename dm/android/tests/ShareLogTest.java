@@ -1,4 +1,4 @@
-package com.xiaoboluo.d2r;
+package com.lovish.d2rmobile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;

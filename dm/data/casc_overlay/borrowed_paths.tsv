@@ -6,8 +6,8 @@
 #   正对照：手柄 HUD 布局 hudpanelhd.json 与 Controller/HUD/LevelUpButton.sprite，每局各被读 1 次。现场 $DM_ROOT/run/play/borrow/pad。
 # 状态：可借 = 两条都过、尚未使用；已借 = 正在用（当前用途列）；禁借 = 某条没过
 原包路径	二进制字符串次数	营地R局读	营地L局读	野外局读	状态	当前用途
-data/hd/global/ui/PANEL/HUD_02/BugBTN.sprite	0	0	0	0	已借	底部 UI v4 底图（dm/ios/tools/gen_romfs_overlay.py）
-data/hd/global/ui/PANEL/HUD_02/front_panel.sprite	0	0	0	0	已借	局内面板外框关闭按钮图（dm/ios/tools/gen_romfs_overlay.py ← NativeHUD/touch/close.png）
+data/hd/global/ui/PANEL/HUD_02/BugBTN.sprite	0	0	0	0	已借	底部 UI v4 底图（dm/tools/gen_romfs_overlay.py）
+data/hd/global/ui/PANEL/HUD_02/front_panel.sprite	0	0	0	0	已借	局内面板外框关闭按钮图（dm/tools/gen_romfs_overlay.py ← dm/shared/overlay/close.png）
 data/hd/global/ui/PANEL/HUD_02/Belt_UpArrow.sprite	0	0	0	0	可借	未用
 data/hd/global/ui/PANEL/Beta_Exit/BetaSurveyQR.sprite	0	0	0	0	可借	未用
 data/hd/global/ui/PANEL/AdvancedCharacterSheet/AdvancedCharacterSheet_SkullScroller.sprite	0	0	0	0	可借	未用

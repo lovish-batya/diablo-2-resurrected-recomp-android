@@ -1,5 +1,5 @@
 // 我们自己加的界面文字取串（语言跟原版设置走：简中 / 繁中用中文，esES / esMX 用西语，ruRU 用俄语，koKR 用韩语，ptBR 用葡语，其余英文；物品注释只做了中文与西语（俄语、韩语、葡语界面不显示），旧译名只有中文）。
-// 唯一来源 dm/i18n/ui_text.tsv（键 / 中文 / English / Español / Español MX / Русский / 한국어 / Português (Brasil) / 用在哪），dm/ios/tools/dm_i18n.py 用它做两件事：
+// 唯一来源 dm/i18n/ui_text.tsv（键 / 中文 / English / Español / Español MX / Русский / 한국어 / Português (Brasil) / 用在哪），dm/i18n/dm_i18n.py 用它做两件事：
 //   · 追加进原版字符串表 ui.json（RomFS 覆盖层）：zhCN、zhTW 列 = 中文，esES = 西语，esMX = 拉美西语，ruRU = 俄语，koKR = 韩语，ptBR = 葡语，其余 6 列 = 英文。布局写「@键」、宿主 dm_str 走原版取串 main+0x7f5630，
 //     切语言时原版自己清空 + 重装字符串表（SetLanguage 0x317298，r34 起不剪），不用我们跟。
 //   · 生成 dm_i18n_tab.h（本文件编进去）：游戏画不到的地方（UIKit 弹框、资源下载页、分享文件名、底栏字形）按 dm_lang_group() 取。

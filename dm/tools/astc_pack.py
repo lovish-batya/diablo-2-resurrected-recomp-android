@@ -53,8 +53,6 @@ import argparse, os, re, struct, subprocess, sys, tempfile, time
 import numpy as np
 from PIL import Image
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'ios', 'tools'))
 import touch_layout   # _read_entry：按 build_manifest.psv 一行读出解压后的文件内容 | _read_entry: reads the decompressed file content for one line of build_manifest.psv
 
 CODE_ASTC = {0x3d: 0x5f, 0x3e: 0x51}   # 游戏格式码：BC3 → ASTC 4x4、BC3 sRGB → ASTC 4x4 sRGB | Game format codes: BC3 → ASTC 4x4, BC3 sRGB → ASTC 4x4 sRGB
