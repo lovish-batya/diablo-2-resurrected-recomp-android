@@ -793,3 +793,12 @@
 - Committed locally in two commits (code/assets, then docs and this trace),
   grouped by area because the package rename touches the same files as the new
   features; not pushed.
+- Release build installed and prepared on the phone through the real pickers:
+  the signed 0.2.0 APK (certificate matches the release keystore, not
+  debuggable, 16 KiB zip alignment ok, 39 MB) replaced the debug app (so the
+  earlier prepared data was removed with it), then setup ran from "Select
+  prod.keys" / "Select game folder" to "The game is ready." in about 12
+  minutes, and "Start game" logged `boot: overlay verified` with the new source
+  fingerprint and showed Select Hero Class. The staged inputs in
+  `Download/d2rtest` were deleted afterwards and the stay-awake setting restored.
+  The play-through (world, saves) is left to the user.
