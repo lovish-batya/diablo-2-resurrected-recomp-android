@@ -2,7 +2,7 @@
 
 English: [README.md](README.md)
 
-D2R Mobile 把 Switch 版游戏程序改写后直接在 iOS 上执行。这个目录回答两个问题：改写后的程序与原版行为是否一致；每次改动有没有把已经对的东西弄坏。
+D2R Mobile 把 Switch 版游戏程序改写后直接在 Android 上执行。这个目录回答两个问题：改写后的程序与原版行为是否一致；每次改动有没有把已经对的东西弄坏。
 
 几个贯穿全目录的词：
 
@@ -18,7 +18,7 @@ D2R Mobile 把 Switch 版游戏程序改写后直接在 iOS 上执行。这个�
 | 需要的东西 | 能跑的 |
 |---|---|
 | 仓库 + Python 环境 | `touchcases/test_lib.py`、`test_accept.py` 这两套脚本自测：输入都是合成数据或替身，不起宿主、不读游戏文件 |
-| 游戏文件 + 产物（`./setup.sh` 备好） | `regress.sh`（改写等价回归，另需 llvm，见下文「外部工具」）、`fnfuzz.py`、宿主与图形层单测（`make -C dm/host/tests run`、`make -C dm/gfx/tests run`） |
+| 游戏文件 + 产物 | `regress.sh`（改写等价回归，另需 llvm，见下文「外部工具」）、`fnfuzz.py`、宿主与图形层单测（`make -C dm/host/tests run`、`make -C dm/gfx/tests run`） |
 | 再加一份标准存档 | `touchchain.sh`（触摸功能用例） |
 | 再加真值数据 | `shotgate.sh`（画面闸门）、`rulegate.sh`、`logicself.sh`、`opmode.sh`、`dm/tools/host_savecmp.sh`、`dm/tools/save_txn_regress.sh`、`gfxq/`，以及把它们串起来的 `accept.sh` |
 
@@ -26,7 +26,7 @@ D2R Mobile 把 Switch 版游戏程序改写后直接在 iOS 上执行。这个�
 
 外部工具：
 
-- Python 包 `lz4`、`capstone`、`unicorn`、`numpy`、`Pillow`，装在 `$DM_ROOT/build/cache/dm/venv`（`./setup.sh` 建）。多数脚本缺省用这个环境的解释器，可用 `DM_PY` 换；个别脚本与各个 `make` 直接调 `python3`，所以先执行 `source ~/dm-work/build/cache/dm/venv/bin/activate`（设了 `DM_ROOT` 就把 `~/dm-work` 换成它）再跑。
+- Python 包 `lz4`、`capstone`、`unicorn`、`numpy`、`Pillow`，装在 `$DM_ROOT/build/cache/dm/venv`。多数脚本缺省用这个环境的解释器，可用 `DM_PY` 换；个别脚本与各个 `make` 直接调 `python3`，所以先执行 `source ~/dm-work/build/cache/dm/venv/bin/activate`（设了 `DM_ROOT` 就把 `~/dm-work` 换成它）再跑。
 - `structck.py` 用 `llvm-objdump` 与 `llvm-objcopy` 作独立反汇编器，目录由 `LLVM_BIN` 指定，缺省 `/opt/homebrew/opt/llvm@23/bin`。`brew install llvm` 装到的不一定是 23 版，这个目录不存在时设 `LLVM_BIN=$(brew --prefix llvm)/bin`。
 - 多个脚本用到 `timeout` 命令；系统里没有的话要自己装（GNU coreutils 里有）。
 
@@ -72,10 +72,10 @@ dm/verify/accept.sh [--fast|--full] [产物目录]
 | ② | `dm/tools/host_savecmp.sh`：宿主回放一局真值的输入，存盘退出，存档与真值的存档逐字节比（`savecmp.py`） | 逐拍 6 格状态一致；存档一致；负对照（真值存档对起始存档）必须不一致；宿主日志无红线 | 真值局 |
 | ②B/C | `rulegate.sh 400` 与 `logicself.sh <touch 产物> 230` | 见下节 | 真值局 |
 | ③ | `shotgate.sh`：[画面闸门](screenshot_gate.zh-CN.md) | 每页对真值参照图绿 | 真值参照图 |
-| ④ | 单测：`make -C dm/host/tests run`、`make -C dm/gfx/tests run`、`make -C dm/ios/tests test`、`test_accept.py`，以及模拟器驱动脚本自带的两套自测（不随仓库提供） | 六套全过，无构建或链接错误 | — |
+| ④ | 单测：`make -C dm/host/tests run`、`make -C dm/gfx/tests run`、`make -C dm/android/tests run`、`test_accept.py`，以及模拟器驱动脚本自带的两套自测（不随仓库提供） | 六套全过，无构建或链接错误 | — |
 | ⑤ | 把 ② 在 `DM_TEST_LAG=400` 下再跑一遍：第 400 拍入口人为睡一会儿，造出「补拍积压」 | 冻结拍仍落在预期的拍；存档判据同 ②；并核实积压确实造出来了 | 真值局 |
 | ⑥ | `dm/tools/save_txn_regress.sh`：在回放局里按存档写入次数注入「进程被杀」「写失败」，核对已提交的存档目录。只在全档跑 | 4 例全部命中；已提交的文件等于期望版本；校验和自洽；负对照成立 | 真值局 |
-| ⑧ | iOS 构建，只编不装（`DM_NOINSTALL=1 dm/ios/run.sh build`） | 构建成功 | Xcode 与 `dm/ios` 的签名配置 |
+| ⑧ | Android 构建，只编不装（`DM_NOINSTALL=1 dm/android/build.sh`） | 构建成功 | Gradle 与 `dm/android` 的签名配置 |
 | ⑨ | `touchchain.sh` 跑 `touchcases/` 下全部用例 | 每例断言通过 | 标准存档 |
 | ⑩ | `opmode.sh`：进局后把运行模式从主机切到掌机 | 切换前已进局；游戏取走两条模式变更通知；进程活到时限、不崩；切换后至少再出 300 帧；窗口尺寸正确；宿主日志无红线 | 真值局 |
 
@@ -84,7 +84,7 @@ dm/verify/accept.sh [--fast|--full] [产物目录]
 档位与范围：
 
 - `--full`（缺省）：画面闸门跑全部页，加 ⑥。`--fast`：画面闸门只抽 `camp_e stash wild charselect skilltree` 五页，不跑 ⑥。
-- 按改动范围自动少跑：改动只在 `dm/ios`（被宿主一起编译的源文件除外）与文档时只跑 ⓪ ⑧；只在 `dm/gfx`、`dm/ios` 与文档时跑 ⓪ ③ ④ ⑧ ⑩；其余情况全量。「改动」指本工作树相对 `main` 分支分叉点的已提交改动加未提交改动；没有这个分支时按全量跑。被跳过的项会逐项列出「跳过」，不静默。`ACCEPT_ALL=1` 强制全量。
+- 按改动范围自动少跑：改动只在 `dm/android`（被宿主一起编译的源文件除外）与文档时只跑 ⓪ ⑧；只在 `dm/gfx`、`dm/android` 与文档时跑 ⓪ ③ ④ ⑧ ⑩；其余情况全量。「改动」指本工作树相对 `main` 分支分叉点的已提交改动加未提交改动；没有这个分支时按全量跑。被跳过的项会逐项列出「跳过」，不静默。`ACCEPT_ALL=1` 强制全量。
 - 同一时刻只跑一路：锁在 `$DM_ROOT/run/verify/dm/accept.lock`，后来的排队等。
 
 输出：每项一行读数，末尾一张「期望 / 真结果 / 用时」对照表与 `ACCEPT OK|RED` 一行；退出码 0 = 全绿。日志在 `$DM_ROOT/run/verify/dm/accept/<时刻>_<工作树名>_…/`，红的那次目录里会留一个 `KEEP` 文件。
@@ -128,7 +128,7 @@ dm/verify/accept.sh [--fast|--full] [产物目录]
 dm/verify/touchchain.sh <用例名>
 ```
 
-- 用例跑在与 iOS 包相同的界面覆盖层上（`dm/ios/tools/gen_romfs_overlay.py` 由游戏资源现生成），测的是玩家实际看到的布局。
+- 用例跑在与 Android 包相同的界面覆盖层上（`dm/tools/gen_romfs_overlay.py` 由游戏资源现生成），测的是玩家实际看到的布局。
 - 判据都是逻辑结果，所以不按产品节奏跑：出图不限速，游戏时钟按固定步长快进，触点脚本按服务端的拍推进，结果与本机负载无关。
 - 末行 `TOUCHCHAIN <用例> OK|RED 用时 N 秒`。通过的局目录会删掉，`DM_TOUCH_KEEP=1` 保留；红的保留在 `$DM_ROOT/run/verify/dm/touchchain/`。
 - 环境变量：`DM_HOST_OUT`（产物，缺省 `touch`）、`DM_TOUCH_SAVE`（起始存档的 `0/` 目录）、`DM_TOUCH_PREFIX`、`DM_TOUCH_RUNROOT`、`DM_ROMFS_SRC`、`DM_TICKS_N`。
@@ -145,7 +145,7 @@ dm/verify/touchchain.sh <用例名>
 | `oracle/swgdb.py`、`oracle/swtick.py` | 模拟器 GDB 接口的最小客户端；经它读逐拍状态 |
 | `bootlist_static.py` | 启动块清单的静态核对，`bootchk.sh` 调用 |
 | `gfxq/` | 画质度量与视觉等价尺子，见 [gfxq/image_quality.zh-CN.md](gfxq/image_quality.zh-CN.md) |
-| `overlay_contract.json` | iOS 触摸覆盖层控件验收的约定草稿；目前没有脚本读取它 |
+| `overlay_contract.json` | Android 触摸覆盖层控件验收的约定草稿；目前没有脚本读取它 |
 
 ## 真值从哪来
 

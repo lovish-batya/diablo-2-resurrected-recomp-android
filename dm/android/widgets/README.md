@@ -42,7 +42,7 @@ These receivers are registered under the manifest's `application`. Do not add an
 The Activity calls this from `onStop` after backgrounding:
 
 ```java
-com.xiaoboluo.d2r.widget.HeroWidgetProvider.requestUpdate(this);
+com.lovish.d2rmobile.widget.HeroWidgetProvider.requestUpdate(this);
 ```
 
 This sends explicit updates only to installed widget instances and never starts the game. The widget's refresh button also reads the current committed saves. There is no native save-commit callback yet; avoid describing backgrounding as proof that a save succeeded. The periodic fallback is 12 hours, matching vivo's minimum; no frequent timer or file watcher runs. No extra Gradle dependency, network permission, email, account operation, or vendor SDK was introduced.
@@ -81,8 +81,8 @@ The shared `dm/i18n/ui_text.tsv` keys below are integrated. The existing generat
 From the repository root, run with a JDK (no Android/native build needed):
 
 ```text
-javac -d <temporary-output> dm/android/app/src/main/java/com/xiaoboluo/d2r/widget/SaveSummaryReader.java dm/android/tests/SaveSummaryReaderTest.java
-java -cp <temporary-output> com.xiaoboluo.d2r.widget.SaveSummaryReaderTest
+javac -d <temporary-output> dm/android/app/src/main/java/com/lovish/d2rmobile/widget/SaveSummaryReader.java dm/android/tests/SaveSummaryReaderTest.java
+java -cp <temporary-output> com.lovish.d2rmobile.widget.SaveSummaryReaderTest
 ```
 
 The test generates synthetic bytes and its own temporary directory, then removes only that directory. It covers supported/unknown versions, checksum/length validation, unsigned fields, UTF-8, malformed stats, sort order, partial failures, working-directory rejection, and no mutation of input or save bytes. It does not establish compatibility with a real player's save, launcher rendering, platform acceptance, or refresh delivery. APK compilation and lint passed on 2026-10-16; vivo registered both providers. Launcher rendering, refresh and real-save compatibility remain unverified.

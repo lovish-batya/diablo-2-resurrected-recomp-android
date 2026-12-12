@@ -15,13 +15,12 @@ English: [README.md](README.md)
 
 | 文件 | 管什么 |
 |---|---|
-| `Makefile` | 编出 Mac 宿主 `dmhost`。`hle_*.c` 与图形层的源文件按通配纳入，新增文件不用改它；缺的三份表（`dm_vault_tab.h`、`dm_hud_exp.h`、`dm_bright_levels.inc`）从你的游戏文件现生成，不进仓库 |
+| `Makefile` | 编出宿主 `dmhost`。`hle_*.c` 与图形层的源文件按通配纳入，新增文件不用改它；缺的三份表（`dm_vault_tab.h`、`dm_hud_exp.h`、`dm_bright_levels.inc`）从你的游戏文件现生成，不进仓库 |
 | `hle_target.c` | 触屏点按时自动选怪的先后：首领、精英、普通。接在原版手柄选目标的比较函数上，原版的资格、射程、视线检查照旧 |
 | `hle_private_aim.c` | 拖动技能键瞄准：把右摇杆在屏幕上的方向换算成游戏世界里的方向 |
-| `touch_mac.c`、`touch_mac.h` | Mac 宿主上的触摸前端：按触点脚本（`DM_TOUCH_SCRIPT`）逐拍送触点，[dm/verify](../verify/README.zh-CN.md) 的触摸功能用例靠它跑 |
 | `romfs_validate.h` | `romfs_validate.c` 的接口：核对资源档案在不在、大小对不对，并给出给玩家看的缺失清单 |
 | `stash_seed.h` | 第一次生成共享仓库时用的预置内容。公开仓库不带这个文件（它是游戏生成的一份存档的字节）：不在就不预置 |
-| `dm_derived_rt.h` | 只在不含游戏内容的「壳」里用：由游戏文件生成的几张表不编进代码，运行时从安装包里读，见 [docs/NO_XCODE.zh-CN.md](../../docs/NO_XCODE.zh-CN.md) |
+| `dm_derived_rt.h` | 仅在包含没有游戏内容的「壳」时使用：从游戏文件生成的表不编进去而是从安装包在运行时读 |
 
 另外，`diag.c` 除了诊断，还是每个服务端拍的入口：`dm_vault.c`、`dm_pages.c` 等要在服务端拍里做的事由它调用。
 
@@ -113,6 +112,6 @@ English: [README.md](README.md)
 make -C dm/host/tests run
 ```
 
-需要游戏文件与 `./setup.sh` 备好的工作区。`t_*.c` 是各模块的单测；一起跑的还有四条只读源码的检查：不许写原版界面控件（`native_write_scan.py`）、触屏 / 手柄模式的登记（`mode_scan.py`）、中英表与生成头文件一致（`dm/ios/tools/dm_i18n.py --check`）、字面量闸门（`dm/i18n/scan_literals.py`）；以及两条对着原版程序映像的核对（`movie_cut.py`、`oe_notify.py`）。
+需要游戏文件与手动备好的工作区。`t_*.c` 是各模块的单测；一起跑的还有四条只读源码的检查：不许写原版界面控件（`native_write_scan.py`）、触屏 / 手柄模式的登记（`mode_scan.py`）、中英表与生成头文件一致（`dm/i18n/dm_i18n.py --check`）、字面量闸门（`dm/i18n/scan_literals.py`）；以及两条对着原版程序映像的核对（`movie_cut.py`、`oe_notify.py`）。
 
 目录里另有几个不在这条命令里的独立脚本（`run_rule.py`、`run_manifest.py`、`move_codec.py`、`client_sta_gate.py`、`server42_rule.py`、`server_walk_request.py`），各自的用途与局限写在文件头。

@@ -8,20 +8,15 @@ Everything the build needs is on this page: what each item is, what it is for, w
 
 | What | Used for | Notes |
 |---|---|---|
-| An Apple silicon Mac | Building, and running the host tools | Needs macOS and the Xcode version below |
 | Your own game files | The game program and all game data | This repository contains no game files. You need the program files (ExeFS) and the update data (RomFS) of the Switch release 1.0.34.0 or 1.0.35.0, dumped from a copy you bought and own. See [GAME_FILES.md](GAME_FILES.md) |
-| An Apple developer account | Signing the app and installing it on your own device | A paid account gives you everything. A free account (personal team) cannot sign iCloud, sustained execution or the increased memory limit: building with `DM_FREE_ACCOUNT=1` removes them; what you lose is iCloud save sync, and the game runs as usual. Apps signed with a free account must be reinstalled every 7 days. With a free account: before building, connect the phone by cable and unlock it, and set `DM_IOS_UDID` in the local configuration (the build targets this phone, which is what makes Apple generate a provisioning profile for a free team); after installing, before the first launch, trust your developer account on the phone under Settings → General → VPN & Device Management. This mode has been signed with an actual free account, installed and played (on a 12 GB device); 6 GB / 8 GB devices have not been verified |
+| A computer to run the packaging tool | Preparing your import pack for Android | Windows, Linux, or macOS can all run the Python tool |
 
-## Build tools
+## Tools you need to run the packaging tool
 
 | Tool | Version | Used for | Official site | Install |
 |---|---|---|---|---|
-| Xcode (with the Metal compiler) | 26.6 (27.1 to fill the iPhone Duo inner screen) | Building the app and compiling shaders into Metal libraries; with 27.1, `./setup.sh` recompiles the shaders with its compiler | <https://developer.apple.com/xcode/> | App Store or the developer site |
-| Homebrew | — | Installing the command-line tools below | <https://brew.sh> | The one-line command on its home page |
-| XcodeGen | 2.45.4 | Generating the Xcode project from `project.yml` | <https://github.com/yonaskolb/XcodeGen> | `brew install xcodegen` |
-| .NET SDK | 10.0 | Building the shader translation tool | <https://dotnet.microsoft.com/download> | `brew install dotnet` |
-| SPIRV-Cross | 1.4.357 | Turning translated SPIR-V into Metal Shading Language | <https://github.com/KhronosGroup/SPIRV-Cross> | `brew install spirv-cross` |
-| Python 3 | 3.14 | Running the generation and verification scripts | <https://www.python.org/downloads/> | Ships with macOS, or `brew install python` |
+| Python 3 | 3.14 | Running the packaging and verification scripts | <https://www.python.org/downloads/> | Download from the official site or use your system's package manager |
+| .NET SDK | 10.0 | Building the shader translation tool | <https://dotnet.microsoft.com/download> | Download from the official site |
 
 ## Python packages
 
@@ -33,11 +28,11 @@ Everything the build needs is on this page: what each item is, what it is for, w
 | capstone | 5.0.9 | Disassembly, for rewriting the program and for verification | <https://pypi.org/project/capstone/> |
 | unicorn | 2.1.4 | Checking, site by site, that rewritten code behaves the same | <https://pypi.org/project/unicorn/> |
 
-All at once: `python3 -m pip install pillow numpy lz4 capstone unicorn` (`./setup.sh` creates an isolated environment and installs them for you)
+All at once: `python3 -m pip install pillow numpy lz4 capstone unicorn`
 
-## Additionally for Android
+## For building the Android APK
 
-Players do not build the Android version: they install the APK from the release page and make the import pack with `dm/tools/d2rm_android.py` (which needs Python packages, the .NET SDK and `spirv-opt` / `spirv-val` / `glslc` from the Vulkan SDK; see the top of the script). Building the APK yourself needs the tools below (the port's authors build and test it on Linux / WSL2), with the versions listed in [dm/android/README.md](../dm/android/README.md); on Linux / WSL you can instead use the build environment in `dm/android/docker/`, which pins every version, and skip installing the tools below.
+Players do not build the Android version: they install the APK from the release page. Building the APK yourself needs the tools and versions listed in [dm/android/README.md](../dm/android/README.md); on Linux / WSL you can use the build environment in `dm/android/docker/`, which pins every version and skips installing the tools below.
 
 | Tool | Version | What it is for | Official site |
 |---|---|---|---|
@@ -53,19 +48,8 @@ Players do not build the Android version: they install the APK from the release 
 
 | Tool | Used for | Official site |
 |---|---|---|
-| astcenc | Converting textures for older devices without BC texture support (A16 and earlier); built from source — how to build it and the whole procedure are in [LEGACY_DEVICES.md](LEGACY_DEVICES.md). We use v5.2.0 | <https://github.com/ARM-software/astc-encoder> |
 | hactool | Needed by `dm/tools/extract_game.sh` to extract files from your game package; not needed if your game files are already prepared some other way. We tested with upstream commit `1d64a83` | <https://github.com/SciresM/hactool> |
-| FFmpeg | Optional VP8 cutscene playback, off by default; default builds and our release packages do not contain it. Mac (`MOVIE_FFMPEG=1`): `brew install ffmpeg pkg-config`. iOS (`DM_MOVIE_FFMPEG=1`): `dm/ios/tools/build_ffmpeg_ios.sh` downloads the official FFmpeg 7.1.1 source tarball from ffmpeg.org, checks its SHA-256 and builds static libraries with only the Matroska demuxer, VP8 decoder and swscale; see [dm/host/MOVIE.md](../dm/host/MOVIE.md). License: that configuration does not enable GPL or non-free parts, so the libraries are LGPL 2.1 or later; the Homebrew build may enable GPL parts (check `ffmpeg -L`). If you distribute an app that statically links FFmpeg, you must meet the LGPL terms yourself (provide the FFmpeg source and let recipients relink the app with a modified FFmpeg) | <https://ffmpeg.org> |
-
-## Extra tools for on-device and verification scripts
-
-Not needed to build the app or run the Mac smoke test; only for on-device smoke tests, UI regression and the scripts under `dm/verify/`.
-
-| Tool | Used for | Install |
-|---|---|---|
-| timeout | Wall-clock limits for runs and builds (used by several scripts) | `brew install coreutils` |
-| iproxy, ideviceinfo | Forwarding the log port over USB and reading battery level in on-device smoke tests | `brew install libimobiledevice` |
-| llvm-objdump, llvm-objcopy | Disassembly and section extraction in the rewrite-equivalence checks | `brew install llvm` |
+| spirv-opt, spirv-val, glslc | Shader optimization and validation for the import pack. These are part of the Vulkan SDK | <https://www.lunarg.com/vulkan-sdk/> |
 
 ## Third-party code in this repository
 

@@ -7,12 +7,11 @@
 | Repository | Ownership and purpose |
 | --- | --- |
 | [biglawine/xbl-android](https://github.com/biglawine/xbl-android) | Our private Android development repository and daily collaboration entry point |
-| [biglawine/xbl-harmony](https://github.com/biglawine/xbl-harmony) | Our private HarmonyOS development repository, with separate ownership and access |
-| [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile) | The upstream project; we contribute Android and HarmonyOS changes through PRs reviewed and merged by its maintainers |
+| [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile) | The upstream project; we contribute Android changes through PRs reviewed and merged by its maintainers |
 
-This repository preserves d2r-mobile history and its MIT license. The integrated upstream baseline is `17845634d71341cca1debf43ad79ac25c6a3a97a`. The older HarmonyOS repository derives from xbl-ios; its production sources remain separate and are not overwritten by automatic synchronization.
+This repository preserves d2r-mobile history and its MIT license. The integrated upstream baseline is `17845634d71341cca1debf43ad79ac25c6a3a97a`.
 
-The existing public fork `biglawine/d2r-mobile` is an upstream PR transport, not another product development line. This private repository is not a GitHub fork. Put reviewed commits on a topic branch in that fork when contributing upstream; do not mirror the private repository or push directly to upstream main. HarmonyOS draft PR [#62](https://github.com/jhaizhou-ops/d2r-mobile/pull/62) is open and unmerged. There is no Android upstream PR yet.
+The existing public fork `biglawine/d2r-mobile` is an upstream PR transport, not another product development line. This private repository is not a GitHub fork. Put reviewed commits on a topic branch in that fork when contributing upstream; do not mirror the private repository or push directly to upstream main.
 
 ## Getting started
 

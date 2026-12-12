@@ -5,6 +5,11 @@
 | `comments.tsv` | A one-line comment for each unique item, set item and runeword (rewritten entry by entry from the comments of a third-party mod) | **No.** It is an adaptation and the public repository does not ship it; without this table no comments are added, and the rest of the annotations work as usual |
 | `oldnames.tsv` | Old-translation table: changes some names back to the older Chinese translations that long-time players know | **No.** It is a complete set of someone else's translated names and the public repository does not ship it; without this table the "change back to old names" step is skipped automatically, and the rest of the annotations work as usual |
 
+Both private table names are Git-ignored. Source-mode Android imports copy them
+only into the local working snapshot; APK build snapshots do not include them.
+The former `dm/ios/tools/annot/` location remains supported. Move each table
+here when convenient; a table present in both locations is rejected.
+
 ## Supplying your own old-translation table
 
 Put an `oldnames.tsv` in this directory to enable it. Tab-separated, UTF-8, first line is the header (the column names are in Chinese; keep them as shown):

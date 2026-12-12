@@ -1,4 +1,4 @@
-# dm/ — 改写器、宿主、图形层、iOS 外壳与验证
+# dm/ — 改写器、宿主、图形层与验证
 
 English: [README.md](README.md)
 
@@ -9,7 +9,6 @@ English: [README.md](README.md)
 - 总体介绍与构建三步：[../README.zh-CN.md](../README.zh-CN.md)
 - 依赖与版本：[../docs/DEPENDENCIES.zh-CN.md](../docs/DEPENDENCIES.zh-CN.md)
 - 游戏文件怎么准备、放哪：[../docs/GAME_FILES.zh-CN.md](../docs/GAME_FILES.zh-CN.md)
-- 一条命令准备工作区：`../setup.sh`
 
 下文的 `$DM_ROOT` 指工作区根目录（缺省 `~/dm-work`）：游戏文件、改写产物、缓存和运行日志都在它下面，不进仓库。
 
@@ -69,11 +68,7 @@ English: [README.md](README.md)
 
 ### 4. 图形层（`gfx/`）
 
-游戏用 NVN（Switch 的图形接口）画图。`main` 只导入一个取函数地址的入口 `nvnBootstrapLoader`，宿主强制接管它，SDK 里的 NVN 驱动一条都不执行。`gfx/nvn/hle_nvn.c` 把游戏的 NVN 调用录成命令，`gfx/nvn/nvn_mtl.m` 回放成 Metal 调用。着色器不是手写的：游戏原版着色器由 `gfx/tools/` 下的翻译链离线翻成 Metal 着色器库（`../setup.sh` 的最后几步）。细节见 [gfx/README.zh-CN.md](gfx/README.zh-CN.md)。
-
-### 5. iOS 外壳（`ios/`）
-
-App 把 `host/` 与 `gfx/` 的源码直接编进去，前端接口 `host/front.h` 在 Mac 上由 `host/front_mac.m` 实现、在 iOS 上由 `ios/Sources/front_ios.m` 实现。改写后的模块映像由 `ios/tools/gen_embed.py` 生成内嵌汇编，编进可执行文件；`loader.c` 的 iOS 分支不拷贝代码，只把这几块按原来的相对位置映射回去。触摸操作与界面也在 `ios/` 里。细节见 [ios/README.zh-CN.md](ios/README.zh-CN.md)。
+游戏用 NVN（Switch 的图形接口）画图。`main` 只导入一个取函数地址的入口 `nvnBootstrapLoader`，宿主强制接管它，SDK 里的 NVN 驱动一条都不执行。`gfx/nvn/hle_nvn.c` 把游戏的 NVN 调用录成命令，`gfx/nvn/nvn_mtl.m` 回放成 Metal 调用。着色器不是手写的：游戏原版着色器由 `gfx/tools/` 下的翻译链离线翻成 Metal 着色器库。细节见 [gfx/README.zh-CN.md](gfx/README.zh-CN.md)。
 
 ## 目录
 
@@ -81,17 +76,18 @@ App 把 `host/` 与 `gfx/` 的源码直接编进去，前端接口 `host/front.h
 |---|---|
 | `PRODUCT` | 当前改写产物的代号，一行 |
 | `tools/` | 改写器 `patch_nso.py`、产物脚本 `product.sh`、读游戏资源存储的 `dmx.py`、构建期改写资源存储的 `casc_overlay.py`，以及一批读码与分析脚本 |
-| `host/` | 宿主：装载、系统调用与系统库接管、Mac 前端、游戏内功能；`host/tests/` 是单元测试 |
+| `host/` | 宿主：装载、系统调用与系统库接管、游戏内功能；`host/tests/` 是单元测试 |
 | `gfx/` | 图形层：`nvn/`（接口层与 Metal 回放）、`tex/`（贴图格式与解排布）、`tools/`（着色器翻译链）、`tests/` |
-| `ios/` | iOS App：`Sources/`、工程描述 `project.yml`、出包与装机脚本 `run.sh`、`tools/`（资源生成、冒烟、界面回归）、`tests/` |
 | `verify/` | 验证：改写等价回归 `regress.sh`、整套验收 `accept.sh` 及其各项用到的脚本与格式说明 |
 | `data/` | 随仓库的小数据：资源覆盖层的借用路径登记表。启动预取清单公开仓库不带：缺了就不预取，启动时少一步提前解码 |
 | `i18n/` | 中英文案表 `ui_text.tsv`；`scan_literals.py` 检查玩家看得到的中文都进了这张表，例外登记在 `literal_whitelist.tsv` |
 | `third_party/` | 第三方代码，见 [../docs/DEPENDENCIES.zh-CN.md](../docs/DEPENDENCIES.zh-CN.md) |
+| `android/` | Android：宿主与图形层编进原生库、启动它的 Android 活动、系统集成。见 [android/README.zh-CN.md](android/README.zh-CN.md) |
+| `shared/` | 宿主与 Android 集成间的共用代码 |
 
 ## 常用流程
 
-**改写三个模块**（`../setup.sh` 已包含；改了 `patch_nso.py` 或换了代号之后重跑）：
+**改写三个模块**（改了 `patch_nso.py` 或换了代号之后重跑）：
 
 ```
 dm/tools/product.sh build
@@ -107,12 +103,12 @@ dm/verify/regress.sh [产物目录] [模块…]
 
 做三件事：结构核对（`structck.py`）、用 Unicorn（一个 CPU 模拟库）对每处改写做改写前后的等价试验（`equiv.py`）、宿主门功能（`gatefn`）。缺省产物目录是 `product.sh path keypage`，缺省模块 `main sdk subsdk0`。`--fresh` 先用当前的改写器重出一份再验，`--struct-only` 不跑等价试验。任何一项失败退出码为 1。
 
-**编译并运行 Mac 宿主**：
+**编译并运行宿主**：
 
 ```
 make -C dm/host
 cd dm/host
-DM_ROMFS=<Update/RomFS 目录> DM_SAVE=<存档目录> DM_TEMP=<临时目录> DM_WINDOW=1 \
+DM_ROMFS=<Update/RomFS 目录> DM_SAVE=<存档目录> DM_TEMP=<临时目录> \
   ./dmhost "$(../tools/product.sh path touch)" main sdk
 ```
 
@@ -121,16 +117,15 @@ DM_ROMFS=<Update/RomFS 目录> DM_SAVE=<存档目录> DM_TEMP=<临时目录> DM_
 | 开关 | 作用 |
 |---|---|
 | `DM_ROMFS` / `DM_SAVE` / `DM_TEMP` | 游戏资源、存档、临时文件三个挂载点对应的宿主目录 |
-| `DM_WINDOW=1` | 开窗口出画面（不设则不开窗口） |
-| `DM_AUDIO=1` | Mac 上真出声（缺省不出声，但按真实时间消耗音频缓冲） |
+| `DM_AUDIO=1` | 宿主上真出声（缺省不出声，但按真实时间消耗音频缓冲） |
 | `DM_WATCH=<秒>` | 看门狗：到时间结束进程 |
 | `DM_SVC=1` / `DM_IMPORTS=1` / `DM_DBG=1` | 分别记录内存类系统调用、导入解析与接管、游戏自己的调试输出 |
 
-**单元测试**：`make -C dm/host/tests run`、`make -C dm/gfx/tests run`、`make -C dm/ios/tests test`。
+**单元测试**：`make -C dm/host/tests run`、`make -C dm/gfx/tests run`、`make -C dm/android/tests run`。
 
-**出 iOS 包**：`cd dm/ios && ./run.sh build`，装到设备用 `./run.sh install`。签名配置见顶层 README。
+**出 Android 包**：`cd dm/android && ./build.sh`，装到设备用 `./build.sh install`。签名配置见顶层 README。
 
-**整套验收**：`dm/verify/accept.sh [--fast|--full]` 把改写等价、存档对拍、画面闸门、单测、iOS 构建、功能用例等并在一起跑。它除游戏文件外还要用到参照运行数据和标准存档，这些没有随仓库提供；取参照运行数据用的模拟器驱动脚本也不随仓库提供，所以整套验收在仓库外跑不了。
+**整套验收**：`dm/verify/accept.sh [--fast|--full]` 把改写等价、存档对拍、画面闸门、单测、Android 构建、功能用例等并在一起跑。它除游戏文件外还要用到参照运行数据和标准存档，这些没有随仓库提供；取参照运行数据用的模拟器驱动脚本也不随仓库提供，所以整套验收在仓库外跑不了。
 
 ## host/ 各文件
 
@@ -174,16 +169,16 @@ DM_ROMFS=<Update/RomFS 目录> DM_SAVE=<存档目录> DM_TEMP=<临时目录> DM_
 
 | 文件 | 管什么 |
 |---|---|
-| `front.h`、`front_mac.m` | 前端接口与 Mac 实现（窗口、键盘） |
+| `front.h` | 前端接口 |
 | `dm_input.h` | 前端写给输入层的状态 |
 | `crash.c` | 崩溃现场打印、看门狗 |
 | `diag.c` | 探针 `DM_PROBE`、界面消息记录 `DM_UIMSG`、主线程采样 `DM_SAMPLE` |
-| `memstat.m`、`hle_count.c`、`hle_fdstat.c` | 内存账、接管调用计数、文件描述符统计 |
+| `hle_count.c`、`hle_fdstat.c` | 接管调用计数、文件描述符统计 |
 | `romfs_validate.c` | 启动时核对游戏资源目录 |
 
 **游戏内功能**
 
-`dm_*.c` 是在原版之上加的功能和触摸适配，每个文件开头的注释说明它做什么、依据游戏里的哪些地址。例如 `dm_cursor.c`、`dm_world.c`、`dm_actions.c`（触摸点选、与世界交互、买卖与加点）、`dm_hud.c`（底部界面上的数字）、`dm_vault.c` 与 `dm_vault_ui.c`（编年史仓库）、`dm_pouch.c`（百宝囊）、`dm_rift.c`（秘境）、`dm_cloudsync.c`（iCloud 存档同步）、`dm_custom.c`（这些功能的开关）。文件里的地址都是 3.3.94012 原映像的偏移。
+`dm_*.c` 是在原版之上加的功能和触摸适配，每个文件开头的注释说明它做什么、依据游戏里的哪些地址。例如 `dm_cursor.c`、`dm_world.c`、`dm_actions.c`（触摸点选、与世界交互、买卖与加点）、`dm_hud.c`（底部界面上的数字）、`dm_vault.c` 与 `dm_vault_ui.c`（编年史仓库）、`dm_pouch.c`（百宝囊）、`dm_rift.c`（秘境）、`dm_custom.c`（这些功能的开关）。文件里的地址都是 3.3.94012 原映像的偏移。
 
 ## 从你的游戏文件生成资源
 
@@ -201,26 +196,24 @@ DM_ROMFS=<Update/RomFS 目录> DM_SAVE=<存档目录> DM_TEMP=<临时目录> DM_
 
 **跑哪条命令**
 
-- 出 iOS 包：`cd dm/ios && ./run.sh build`。开头自动跑 `tools/gen_assets.py` 与宿主表头生成，不用单独跑。
-- 只生成资源：`python3 dm/ios/tools/gen_assets.py [<Update/RomFS>]`。输入没变就不重出。
-- Mac 宿主：`make -C dm/host`。缺的三个生成文件（`dm_vault_tab.h`、`dm_hud_exp.h`、`dm_bright_levels.inc`）按 `DM_ROMFS_SRC` 自动生成。
-- iOS 单测：`make -C dm/ios/tests test`。缺的技能索引自动生成。
+- 出 Android 包：`cd dm/android && ./build.sh`。开头自动跑 `../tools/gen_assets.py` 与宿主表头生成，不用单独跑。
+- 只生成资源：`python3 dm/tools/gen_assets.py [<Update/RomFS>]`。输入没变就不重出。
+- 宿主：`make -C dm/host`。缺的三个生成文件（`dm_vault_tab.h`、`dm_hud_exp.h`、`dm_bright_levels.inc`）按 `DM_ROMFS_SRC` 自动生成。
+- Android 单测：`make -C dm/android/tests run`。缺的技能索引自动生成。
 
-缺游戏文件时会直接报一句说明要放哪个目录。这几条命令调用 `python3`，要在 `setup.sh` 建的 Python 环境里跑（Pillow、numpy 等装在里面，版本见 [../docs/DEPENDENCIES.zh-CN.md](../docs/DEPENDENCIES.zh-CN.md)）：先执行 `source ~/dm-work/build/cache/dm/venv/bin/activate`（设了 `DM_ROOT` 就把 `~/dm-work` 换成它）。
+缺游戏文件时会直接报一句说明要放哪个目录。这几条命令调用 `python3`，要在已装了 Pillow、numpy 等的 Python 环境里跑（版本见 [../docs/DEPENDENCIES.zh-CN.md](../docs/DEPENDENCIES.zh-CN.md)）：先执行 `source ~/dm-work/build/cache/dm/venv/bin/activate`（设了 `DM_ROOT` 就把 `~/dm-work` 换成它）。
 
 **出了什么**
 
-| 产物 | 位置（不进 git） | 生成脚本（`dm/ios/tools/` 下） |
+| 产物 | 位置（不进 git） | 生成脚本 |
 |---|---|---|
-| 加宽储藏箱底图、编年史页盖板 | `dm/ios/Gen/assets/NativeHUD/widestash/` | `gen_widestash_art.py`、`gen_vault_cover.py` |
-| 百宝囊框 | `dm/ios/Gen/assets/NativeHUD/pouch/` | `gen_pouch_art.py` |
-| 选角右侧面板 | `dm/ios/Gen/assets/NativeHUD/touch/` | `gen_fe_rightpanel.py` |
-| 小地图终点标记 | `dm/ios/Gen/assets/NativeHUD/mapgoal/` | `gen_map_goal_art.py` |
-| 底部 UI（底图与布局） | `dm/ios/Gen/assets/NativeHUD/v4/` | `gen_hud_v4.py`（几何在 `hud_v4_design.py`，布局 = 原版布局 + `touchrectv1_patch.json`） |
-| 技能图集、技能索引 | `dm/ios/Sources/TouchArt/dm_native_*.png`、`dm/ios/Sources/dm_touch_native_art.c` | `native_art/generate.py`（按 `dm/ios/Sources/TouchArt/native_art_manifest.json` 核原件） |
-| 编年史仓库表、经验表 | `dm/host/dm_vault_tab.h`、`dm/host/dm_hud_exp.h` | `gen_vault_table.py`、`gen_hud_exp.py`（由 `dm/host/Makefile` 调用） |
+| 加宽储藏箱底图、编年史页盖板 | `dm/android/assets/NativeHUD/widestash/` | `gen_widestash_art.py`、`gen_vault_cover.py` |
+| 百宝囊框 | `dm/android/assets/NativeHUD/pouch/` | `gen_pouch_art.py` |
+| 选角右侧面板 | `dm/android/assets/NativeHUD/touch/` | `gen_fe_rightpanel.py` |
+| 小地图终点标记 | `dm/android/assets/NativeHUD/mapgoal/` | `gen_map_goal_art.py` |
+| 底部 UI（底图与布局） | `dm/android/assets/NativeHUD/v4/` | `gen_hud_v4.py`（几何在 `hud_v4_design.py`，布局 = 原版布局 + `dm/shared/overlay/touchrectv1_patch.json`） |
+| 技能图集、技能索引 | `dm/android/src/main/assets/TouchArt/dm_native_*.png`、`dm/android/src/main/java/dm_touch_native_art.c` | `dm/tools/native_art/generate.py`（按 `dm/shared/native_art/native_art_manifest.json` 核原件） |
+| 编年史仓库表、经验表 | `dm/host/dm_vault_tab.h`、`dm/host/dm_hud_exp.h` | `dm/tools/gen_vault_table.py`、`dm/tools/gen_hud_exp.py`（由 `dm/host/Makefile` 调用） |
 | 关卡昼夜表（3D 画面加亮用） | `dm/host/dm_bright_levels.inc` | `dm/tools/gen_bright_levels.py`（同样由 `dm/host/Makefile` 调用） |
 
-物品注释用到的游戏原文在构建时现读游戏字符串表，仓库里不存原文。旧译名对照表与点评表不随仓库提供，可以自备，格式见 `dm/ios/tools/annot/` 下的说明；没有时这两步自动不做，其余注释照常。
-
-`dm/ios/tools/check_hud_gen.sh` 检查这些生成物没有被加回仓库。
+物品注释用到的游戏原文在构建时现读游戏字符串表，仓库里不存原文。旧译名对照表与点评表不随仓库提供，可以自备，格式见 `dm/tools/annot/` 下的说明；没有时这两步自动不做，其余注释照常。

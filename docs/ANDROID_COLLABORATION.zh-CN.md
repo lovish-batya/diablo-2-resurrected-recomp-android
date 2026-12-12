@@ -7,12 +7,11 @@ English: [ANDROID_COLLABORATION.md](ANDROID_COLLABORATION.md)
 | 仓库 | 维护与用途 |
 | --- | --- |
 | [biglawine/xbl-android](https://github.com/biglawine/xbl-android) | 我们维护的私有安卓开发仓库；本仓是安卓日常协作入口 |
-| [biglawine/xbl-harmony](https://github.com/biglawine/xbl-harmony) | 我们维护的私有鸿蒙开发仓库；权限及源码归属独立 |
-| [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile) | 上游项目主仓库；我们以安卓、鸿蒙端贡献者身份提交 PR，由上游维护者审查合入 |
+| [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile) | 上游项目主仓库；我们以安卓端贡献者身份提交 PR，由上游维护者审查合入 |
 
-本仓保留 d2r-mobile 的 Git 历史及 MIT 许可。集成的上游基线为 `17845634d71341cca1debf43ad79ac25c6a3a97a`。鸿蒙旧仓源自 xbl-ios，其生产源码与本仓分开维护，不自动互相覆盖。
+本仓保留 d2r-mobile 的 Git 历史及 MIT 许可。集成的上游基线为 `17845634d71341cca1debf43ad79ac25c6a3a97a`。
 
-GitHub 上现有公开 fork `biglawine/d2r-mobile` 只作为向上游提 PR 的通道，不是另一条产品开发线。私有本仓不是 GitHub fork；需要贡献时，将已审核的提交放到该 fork 的主题分支再提上游 PR，不整仓镜像或直接推上游 main。鸿蒙已有草稿 PR [#62](https://github.com/jhaizhou-ops/d2r-mobile/pull/62)，未合并；安卓当前没有上游 PR。
+GitHub 上现有公开 fork `biglawine/d2r-mobile` 只作为向上游提 PR 的通道，不是另一条产品开发线。私有本仓不是 GitHub fork；需要贡献时，将已审核的提交放到该 fork 的主题分支再提上游 PR，不整仓镜像或直接推上游 main。
 
 ## 新协作者从这里开始
 

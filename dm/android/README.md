@@ -12,9 +12,10 @@ player" below.
 ## Source layout
 
 - `app/`: Java Activity, fullscreen SurfaceView, touch overlay, and Gradle app.
+- `assets/AppIcon1024.png`: project-owned launcher icon artwork (an original AI-generated emblem; `tools/make_icon.py` turns it into the adaptive icon resources under `app/src/main/res`).
 - `jni_android.c`, `front_android.c`: startup, resource locations, lifecycle, and
   platform front-end interfaces.
-- `touch_android*`: bridge to the shared `dm/ios/Sources/dm_touch_controls.c` state
+- `touch_android*`: bridge to the shared `dm/shared/touch/dm_touch_controls.c` state
   machine; `text_input_jni.c` bridges synchronous guest prompts to Android dialogs.
 - `vulkan_present.*`: Android window ownership, swapchain, and presentation.
 - `../gfx/vulkan/`: NVN replay adapter and Vulkan engine.
@@ -23,9 +24,10 @@ player" below.
 
 ## Installing as a player
 
-When preparing 0.1.0, this fork had no published releases. Its Android version starts at 0.1.0
-with version code 100, so Android will not normally upgrade an existing install
-with a higher version code. Back up app data before replacing an older install;
+This fork had no published releases before 0.2.0. Its Android versions started at 0.1.0
+(version code 100); the current version is 0.2.0 (version code 200). Android will not
+normally upgrade an existing install with a higher version code, and it refuses an update
+signed with a different key. Back up app data before replacing an older install;
 uninstalling may delete that data.
 
 The release page's `D2RMobile-android.apk` contains no game content (built by
@@ -100,7 +102,7 @@ python3 dm/tools/d2rm_private_bundle.py --data /path/to/Update/RomFS/data \
   --output /private/path/d2r-data.zip
 python3 dm/android/tools/deploy_private_bundle.py --adb /path/to/adb \
   --aapt /path/to/build-tools/aapt --serial DEVICE_SERIAL \
-  --package com.xiaoboluo.d2r.adaptive --apk /path/to/app-debug.apk \
+  --package com.lovish.d2rmobile.adaptive --apk /path/to/app-debug.apk \
   --bundle /private/path/d2r-data.zip
 ```
 
@@ -178,7 +180,7 @@ it into the internal directories below.
 | App internal `files/dm/out/` | `main` and `sdk` rewriter products generated with `DM_TARGET=android`, including patched modules, fixups, and gates |
 | App internal `files/dm/shaders/` | External `.xgs` bundles matching the game and Vulkan backend |
 | App internal `files/dm/overlay/` | Required CASC touch overlay, including `overlay.manifest`, generated from the matching source and the user's resources |
-| App internal `files/dm/overlay/touchart/`, `files/dm/overlay/hud_v4_ui/` | Skill atlases and their silver silhouettes, map icon, circle frame, bottom bar art, and the skill-button socket (the repository's `dm/ios/Sources/ControlArt/dm_mobile_socket.png`), staged by `stage_touch_assets.py`. The touch controls draw them the same way as iOS (`dm/ios/Sources/DmTouchControlArt.h`, `DmTouchOverlay.m`); the joystick is drawn in code |
+| App internal `files/dm/overlay/touchart/`, `files/dm/overlay/hud_v4_ui/` | Skill atlases and their silver silhouettes, map icon, circle frame, bottom bar art, and the skill-button socket (the repository's `dm/android/assets/dm_mobile_socket.png`), staged by `stage_touch_assets.py`. The touch controls draw them, and the joystick is drawn in code |
 | App internal `files/dm/overlay_variants/` | Optional: a complete overlay per combination of the Custom switches that go through the overlay (now only "Item notes and old names"), each with its own `overlay.manifest`; at start the App layers the one matching the switches in front of `overlay/` |
 | Shared `Download/S2X/D2R Mobile/data/` | User's resource archives and `.build.config`; requires Android's all-files-access setting. When this directory does not exist but the earlier `Download/data/` does, the App keeps using `Download/data/` |
 | App internal `files/dm/derived.tsv`, `files/dm/pack_info.txt` | Data tables generated from game files (read at startup by the release APK without game content); the import pack's product code and creation time |
@@ -192,7 +194,7 @@ access to provision internal files, and overlay-install with the same signing
 key. Never uninstall or clear data as an upgrade step. Back up existing saves
 before device validation. Do not upload APKs or any of these private files to a PR.
 
-The overlay generator `dm/ios/tools/gen_romfs_overlay.py` supports
+The overlay generator `dm/tools/gen_romfs_overlay.py` supports
 `DM_DESWIZZLE_LIB` for a locally compiled native texture helper. Its thin CASC
 output contains only changes and references the original archives; it must not
 replace the original resource directory.
@@ -221,6 +223,10 @@ locations, the c1 bytes, then the SPIR-V (`xbg_shader_header` in
   source: `python3 dm/gfx/tools/pack_builtin_queries.py --output <new
   directory>` compiles `dm/gfx/vulkan/kernels/builtin_queries.comp` with
   `glslc` (the NDK has it under `shader-tools/`) and writes the 4 files.
+
+For complete inventory parity, use `dmsh_vk.py --compare-exact <reference
+dir> <output dir>`; it also rejects extra bundles and an empty reference.
+The existing `--compare` checks only bundles present in the reference.
 
 A bundle set can also carry `vk-pipeline-list.seed`. On a first launch, before
 `files/dm/vk-pipeline-list.bin` exists, the engine builds the pipelines the seed
@@ -256,6 +262,11 @@ Verified on the Xiaomi 12T Pro at 2480x2200 (HUD cells and belt content aligned,
 
 The game only accepts a render size at or below the window texture it created at startup (`dm_uiscreen.c`), so the first value reported is the cap and later values are the current size. Unfolding / folding recomputes the current size, scales it into the cap and pushes notification 31 so the game rereads. Started on the wide outer screen, unfolding can only scale into the cap reported at startup: the picture fills but is softer than starting unfolded. The regression cases are in `dm/android/tests/test_touch_snapshot.c` (`android_view_rect_coordinates`, `android_world_tap_fullscreen`).
 
+On macOS, compile the standalone touch bridge tests from the repository root
+with `clang -std=gnu11 -O2 -ffunction-sections -fdata-sections -I . dm/android/tests/test_touch_snapshot.c -Wl,-dead_strip -lm -o <temporary-path>`,
+then run the resulting executable. These tests use host stubs; they do not
+exercise the Android Java UI, game, haptics, or device.
+
 ## Validation and remaining work
 
 Run the root contribution checks, plus `:app:lintDebug`. The pure Java input
@@ -263,9 +274,9 @@ checks can run without a device:
 
 ```sh
 javac -encoding UTF-8 -d /tmp/dm-input-tests \
-  dm/android/app/src/main/java/com/xiaoboluo/d2r/TextInputRules.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/TextInputRules.java \
   dm/android/tests/TextInputRulesTest.java
-java -cp /tmp/dm-input-tests com.xiaoboluo.d2r.TextInputRulesTest
+java -cp /tmp/dm-input-tests com.lovish.d2rmobile.TextInputRulesTest
 ```
 
 Save export / import (`SaveTransfer.java`, see "Backing up and moving saves" in
@@ -273,9 +284,30 @@ Save export / import (`SaveTransfer.java`, see "Backing up and moving saves" in
 
 ```sh
 javac -encoding UTF-8 -d /tmp/dm-save-tests \
-  dm/android/app/src/main/java/com/xiaoboluo/d2r/SaveTransfer.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/SaveTransfer.java \
   dm/android/tests/SaveTransferTest.java
-java -cp /tmp/dm-save-tests com.xiaoboluo.d2r.SaveTransferTest
+java -cp /tmp/dm-save-tests com.lovish.d2rmobile.SaveTransferTest
+```
+
+Versioned installation of prepared data (`GenerationStore.java`: strict manifest check, atomic switch between
+whole generations, crash recovery) is tested the same way, including injected crashes at every boundary:
+
+```sh
+javac -encoding UTF-8 -d /tmp/dm-generation-tests \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/GenerationStore.java \
+  dm/android/tests/GenerationStoreTest.java
+java -cp /tmp/dm-generation-tests com.lovish.d2rmobile.GenerationStoreTest
+```
+
+The preparation job (`PreparationJob.java`: single job, private key copy removed on every exit, sanitized errors,
+cancellation, optional kept tools) is tested with fake steps and dummy key text; compile it together with the store:
+
+```sh
+javac -encoding UTF-8 -d /tmp/dm-generation-tests \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/GenerationStore.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/PreparationJob.java \
+  dm/android/tests/PreparationJobTest.java
+java -cp /tmp/dm-generation-tests com.lovish.d2rmobile.PreparationJobTest
 ```
 
 Device acceptance must separately record installation, genuine GPU output/FPS,
@@ -302,7 +334,7 @@ Vulkan compatibility is selected from actual format features, not the Android ve
 Android shares the upstream touch state machine and its read-only skill-binding observer. Generate the binding index and atlas PNGs from your own matching RomFS outside the checkout:
 
 ```
-python dm/ios/tools/native_art/generate.py <RomFS> --output-dir <external-native-art>
+python dm/tools/native_art/generate.py <RomFS> --output-dir <external-native-art>
 ```
 
 Copy only `dm_touch_native_art.c` into the existing `DM_GEN_DIR`. CMake requires that external index alongside the existing generated host headers. After generating a fresh overlay and HUD, run:

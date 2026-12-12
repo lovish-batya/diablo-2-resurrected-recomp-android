@@ -2,7 +2,7 @@
 
 中文：[README.zh-CN.md](README.zh-CN.md)
 
-D2R Mobile rewrites the Switch version of the game program and executes it directly on iOS. This directory answers two questions: does the rewritten program behave the same as the original, and has any given change broken something that already worked.
+D2R Mobile rewrites the Switch version of the game program and executes it directly on Android. This directory answers two questions: does the rewritten program behave the same as the original, and has any given change broken something that already worked.
 
 A few terms used throughout this directory:
 
@@ -18,7 +18,7 @@ A few terms used throughout this directory:
 | What you need | What you can run |
 |---|---|
 | Repository + Python environment | The script self-tests `touchcases/test_lib.py` and `test_accept.py`: their inputs are all synthetic data or stand-ins; they start no host and read no game files |
-| Game files + build output (prepared by `./setup.sh`) | `regress.sh` (rewrite-equivalence regression; also needs llvm, see "External tools" below), `fnfuzz.py`, and the host and graphics-layer unit tests (`make -C dm/host/tests run`, `make -C dm/gfx/tests run`) |
+| Game files + build output | `regress.sh` (rewrite-equivalence regression; also needs llvm, see "External tools" below), `fnfuzz.py`, and the host and graphics-layer unit tests (`make -C dm/host/tests run`, `make -C dm/gfx/tests run`) |
 | Plus a standard save | `touchchain.sh` (touch feature test cases) |
 | Plus ground-truth data | `shotgate.sh` (screenshot gate), `rulegate.sh`, `logicself.sh`, `opmode.sh`, `dm/tools/host_savecmp.sh`, `dm/tools/save_txn_regress.sh`, `gfxq/`, and `accept.sh`, which chains them together |
 
@@ -26,7 +26,7 @@ A few terms used throughout this directory:
 
 External tools:
 
-- The Python packages `lz4`, `capstone`, `unicorn`, `numpy` and `Pillow`, installed in `$DM_ROOT/build/cache/dm/venv` (created by `./setup.sh`). Most scripts use this environment's interpreter by default (`DM_PY` overrides it); a few scripts and the `make` targets call `python3` directly, so run `source ~/dm-work/build/cache/dm/venv/bin/activate` first (if you set `DM_ROOT`, use it in place of `~/dm-work`).
+- The Python packages `lz4`, `capstone`, `unicorn`, `numpy` and `Pillow`, installed in `$DM_ROOT/build/cache/dm/venv`. Most scripts use this environment's interpreter by default (`DM_PY` overrides it); a few scripts and the `make` targets call `python3` directly, so run `source ~/dm-work/build/cache/dm/venv/bin/activate` first (if you set `DM_ROOT`, use it in place of `~/dm-work`).
 - `structck.py` uses `llvm-objdump` and `llvm-objcopy` as an independent disassembler; their directory is given by `LLVM_BIN`, default `/opt/homebrew/opt/llvm@23/bin`. `brew install llvm` does not necessarily install version 23; if that directory does not exist, set `LLVM_BIN=$(brew --prefix llvm)/bin`.
 - Several scripts use the `timeout` command; if your system does not have it you have to install it yourself (it is part of GNU coreutils).
 
@@ -72,10 +72,10 @@ dm/verify/accept.sh [--fast|--full] [build output dir]
 | ② | `dm/tools/host_savecmp.sh`: the host replays the input of one ground-truth run, saves and exits, and the save is compared byte by byte with the ground truth's save (`savecmp.py`) | The 6-slot state matches tick by tick; the saves match; the negative control (ground-truth save versus the starting save) must not match; no red lines in the host log | Ground-truth run |
 | ②B/C | `rulegate.sh 400` and `logicself.sh <touch build output> 230` | See the next section | Ground-truth run |
 | ③ | `shotgate.sh`: the [screenshot gate](screenshot_gate.md) | Every page is green against its ground-truth reference image | Ground-truth reference images |
-| ④ | Unit tests: `make -C dm/host/tests run`, `make -C dm/gfx/tests run`, `make -C dm/ios/tests test`, `test_accept.py`, and the two self-tests that belong to the emulator driver scripts (not shipped with the repository) | All six suites pass, with no build or link errors | — |
+| ④ | Unit tests: `make -C dm/host/tests run`, `make -C dm/gfx/tests run`, `make -C dm/android/tests run`, `test_accept.py`, and the two self-tests that belong to the emulator driver scripts (not shipped with the repository) | All six suites pass, with no build or link errors | — |
 | ⑤ | Runs ② again under `DM_TEST_LAG=400`: an artificial sleep at the entry of tick 400 creates a "catch-up tick backlog" | The frozen tick still lands on the expected tick; the save criterion is the same as ②; and it is confirmed that the backlog was actually created | Ground-truth run |
 | ⑥ | `dm/tools/save_txn_regress.sh`: in a replay run, injects "process killed" and "write failed" by save write count, and checks the committed save directory. Runs only in the full tier | All 4 cases hit; the committed files equal the expected version; the checksums are self-consistent; the negative control holds | Ground-truth run |
-| ⑧ | iOS build, compile only without installing (`DM_NOINSTALL=1 dm/ios/run.sh build`) | The build succeeds | Xcode and the signing configuration of `dm/ios` |
+| ⑧ | Android build, compile only without installing (`DM_NOINSTALL=1 dm/android/build.sh`) | The build succeeds | Gradle and the signing configuration of `dm/android` |
 | ⑨ | `touchchain.sh` runs all the cases under `touchcases/` | Every case's assertions pass | Standard save |
 | ⑩ | `opmode.sh`: after entering a game, switches the operation mode from docked to handheld | A game had been entered before the switch; the game takes two mode-change notifications; the process survives to the time limit without crashing; at least 300 more frames are produced after the switch; the window size is correct; no red lines in the host log | Ground-truth run |
 
@@ -84,7 +84,7 @@ dm/verify/accept.sh [--fast|--full] [build output dir]
 Tiers and scope:
 
 - `--full` (default): the screenshot gate runs all pages, plus ⑥. `--fast`: the screenshot gate samples only the five pages `camp_e stash wild charselect skilltree`, and ⑥ is not run.
-- Automatically runs less according to the scope of the change: when the changes are only in `dm/ios` (except source files compiled together with the host) and documentation, only ⓪ ⑧ run; when only in `dm/gfx`, `dm/ios` and documentation, ⓪ ③ ④ ⑧ ⑩ run; in all other cases everything runs. "Changes" means this worktree's committed changes relative to its fork point from the `main` branch plus uncommitted changes; when that branch does not exist, everything runs. Skipped items are listed one by one as 「跳过」 (skipped), not silently. `ACCEPT_ALL=1` forces everything to run.
+- Automatically runs less according to the scope of the change: when the changes are only in `dm/android` (except source files compiled together with the host) and documentation, only ⓪ ⑧ run; when only in `dm/gfx`, `dm/android` and documentation, ⓪ ③ ④ ⑧ ⑩ run; in all other cases everything runs. "Changes" means this worktree's committed changes relative to its fork point from the `main` branch plus uncommitted changes; when that branch does not exist, everything runs. Skipped items are listed one by one as 「skipped」, not silently. `ACCEPT_ALL=1` forces everything to run.
 - Only one instance runs at any moment: the lock is at `$DM_ROOT/run/verify/dm/accept.lock`, and later ones queue.
 
 Output: one line of readings per item, and at the end a 「期望 / 真结果 / 用时」 (expected / actual result / time taken) comparison table and an `ACCEPT OK|RED` line; exit code 0 = all green. Logs are in `$DM_ROOT/run/verify/dm/accept/<timestamp>_<worktree name>_…/`; the directory of a red run keeps a `KEEP` file.
@@ -128,7 +128,7 @@ Optional files: `prefix` (one line, the path of a prefix directory; this segment
 dm/verify/touchchain.sh <case name>
 ```
 
-- Cases run on the same UI overlay as the iOS package (`dm/ios/tools/gen_romfs_overlay.py` generates it on the spot from the game resources), so what is tested is the layout the player actually sees.
+- Cases run on the same UI overlay as the Android package (`dm/tools/gen_romfs_overlay.py` generates it on the spot from the game resources), so what is tested is the layout the player actually sees.
 - The criteria are all logical results, so the run does not follow the product's pacing: rendering is not rate-limited, the game clock is fast-forwarded in fixed steps, and the touch-point script advances by server ticks, so the result is independent of the machine's load.
 - The last line is `TOUCHCHAIN <用例> OK|RED 用时 N 秒` (`TOUCHCHAIN <case> OK|RED took N seconds`). The run directory of a passing case is deleted; `DM_TOUCH_KEEP=1` keeps it; red ones are kept in `$DM_ROOT/run/verify/dm/touchchain/`.
 - Environment variables: `DM_HOST_OUT` (build output, default `touch`), `DM_TOUCH_SAVE` (the `0/` directory of the starting save), `DM_TOUCH_PREFIX`, `DM_TOUCH_RUNROOT`, `DM_ROMFS_SRC`, `DM_TICKS_N`.
@@ -145,7 +145,7 @@ The prerequisite is a standard save (see below). The existing assertions were wr
 | `oracle/swgdb.py`, `oracle/swtick.py` | A minimal client for the emulator's GDB interface; per-tick state is read through it |
 | `bootlist_static.py` | Static check of the boot block list, called by `bootchk.sh` |
 | `gfxq/` | Image quality metric and visual-equivalence ruler, see [gfxq/image_quality.md](gfxq/image_quality.md) |
-| `overlay_contract.json` | A draft contract for acceptance of the iOS touch overlay controls; no script reads it at present |
+| `overlay_contract.json` | A draft contract for acceptance of the Android touch overlay controls; no script reads it at present |
 
 ## Where the ground truth comes from
 

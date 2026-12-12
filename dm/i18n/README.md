@@ -12,7 +12,7 @@ All UI text we added on top of the original game exists in Chinese, English, Spa
 | `scan_literals.py` | The literal gate: scans the sources for string literals containing Chinese and reports any that reach the screen without going through the table |
 | `literal_whitelist.tsv` | The gate's whitelist: Chinese literals that really never reach the screen are registered here. Three columns: `文件` (file), `匹配` (match), `理由` (reason) |
 
-The table is read by `dm/ios/tools/dm_i18n.py`, which does two things with it:
+The table is read by `dm/i18n/dm_i18n.py`, which does two things with it:
 
 - **Text drawn inside the game**: when the overlay is built, every row is appended to the game's string table, with Chinese in the Simplified and Traditional Chinese columns, Spanish in esES / esMX, Portuguese in ptBR, Russian in ruRU, Korean in koKR and English in all the remaining languages. Layouts write `@key`, and the host fetches by key with `dm_str`. Switching language is done by the game itself.
 - **Text drawn outside the game** (system alerts, the resource download page and so on): it generates `dm/host/dm_i18n_tab.h`, which is compiled in and read by key with `dm_ui`.
@@ -33,17 +33,17 @@ The lookup interface is in `dm/host/dm_i18n.h`.
 2. Regenerate the header and commit it together with the table:
 
    ```
-   python3 dm/ios/tools/dm_i18n.py --header > dm/host/dm_i18n_tab.h
+   python3 dm/i18n/dm_i18n.py --header > dm/host/dm_i18n_tab.h
    ```
 
-3. Use the key in code, never a literal: write `@key` in layout scripts (`dm/ios/tools/touch_layout.py` and others); in the host use `dm_str(main_base, "key")` for text inside the game and `dm_ui("key")` for text outside it.
+3. Use the key in code, never a literal: write `@key` in layout scripts (`dm/tools/touch_layout.py` and others); in the host use `dm_str(main_base, "key")` for text inside the game and `dm_ui("key")` for text outside it.
 
 4. Run the two checks below.
 
 ## The two checks
 
 ```
-python3 dm/ios/tools/dm_i18n.py --check
+python3 dm/i18n/dm_i18n.py --check
 python3 dm/i18n/scan_literals.py
 ```
 
@@ -57,7 +57,7 @@ The second is the literal gate.
 
 `scan_literals.py` scans string literals containing Chinese in these files:
 
-- `*.c` and `*.m` under `dm/host/`, and `*.m` and `*.c` under `dm/ios/Sources/`;
+- `*.c` and `*.m` under `dm/host/`, and `*.m` and `*.c` under `dm/android/`;
 - the layout and asset generation scripts whose output is written into the game, listed in `PY_FILES` in the script. A new script of that kind must be added to the list, or the gate will not see it.
 
 These do not count: comments, Python docstrings, and literals whose innermost call is a logging or error function (`LOG`, `fprintf`, `NSLog`, `print` and so on; the list is `SINK` in the script).

@@ -12,7 +12,7 @@ English: [README.md](README.md)
 | `scan_literals.py` | 字面量闸门：扫源码里含中文的字符串字面量，凡是会上屏又没走中英表的就报红 |
 | `literal_whitelist.tsv` | 闸门的白名单：确实不上屏的中文字面量在这里登记。三列：`文件`、`匹配`、`理由` |
 
-读这张表的是 `dm/ios/tools/dm_i18n.py`，它用表做两件事：
+读这张表的是 `dm/i18n/dm_i18n.py`，它用表做两件事：
 
 - **游戏里画的字**：构建覆盖层时把每一行追加进游戏的字符串表，简体与繁体中文两列放中文，esES / esMX 放西语，ptBR 放葡语，ruRU 放俄语，koKR 放韩语，其余语言放英文。布局里写 `@键`，宿主里用 `dm_str` 按键取。换语言由游戏自己完成。
 - **游戏外画的字**（系统弹框、资源下载页等）：生成 `dm/host/dm_i18n_tab.h` 编进程序，用 `dm_ui` 按键取。
@@ -33,17 +33,17 @@ English: [README.md](README.md)
 2. 重出生成头文件，并把它和表一起提交：
 
    ```
-   python3 dm/ios/tools/dm_i18n.py --header > dm/host/dm_i18n_tab.h
+   python3 dm/i18n/dm_i18n.py --header > dm/host/dm_i18n_tab.h
    ```
 
-3. 在代码里用键，不写字面量：布局脚本（`dm/ios/tools/touch_layout.py` 等）里写 `@键`；宿主里游戏内的字用 `dm_str(main_base, "键")`，游戏外的字用 `dm_ui("键")`。
+3. 在代码里用键，不写字面量：布局脚本（`dm/tools/touch_layout.py` 等）里写 `@键`；宿主里游戏内的字用 `dm_str(main_base, "键")`，游戏外的字用 `dm_ui("键")`。
 
 4. 跑下面两条检查。
 
 ## 两条检查
 
 ```
-python3 dm/ios/tools/dm_i18n.py --check
+python3 dm/i18n/dm_i18n.py --check
 python3 dm/i18n/scan_literals.py
 ```
 
@@ -57,7 +57,7 @@ python3 dm/i18n/scan_literals.py
 
 `scan_literals.py` 扫这些文件里含中文的字符串字面量：
 
-- `dm/host/` 下的 `*.c`、`*.m`，`dm/ios/Sources/` 下的 `*.m`、`*.c`；
+- `dm/host/` 下的 `*.c`、`*.m`，`dm/android/` 下的 `*.m`、`*.c`；
 - 会把内容写进游戏的布局与素材生成脚本，名单写在脚本的 `PY_FILES` 里。新加这类脚本时要把它加进名单，否则闸门扫不到。
 
 下面这些不算：注释、Python 文档串，以及最内层调用是日志或报错函数的字面量（`LOG`、`fprintf`、`NSLog`、`print` 等，名单是脚本里的 `SINK`）。

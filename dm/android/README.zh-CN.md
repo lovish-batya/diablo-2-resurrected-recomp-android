@@ -7,8 +7,9 @@ English: [README.md](README.md)
 ## 源码结构
 
 - `app/`：Java Activity、全屏 SurfaceView、触摸覆盖层及 Gradle 应用工程。
+- `assets/AppIcon1024.png`：项目自有的启动图标原图（原创的 AI 生成图案；`tools/make_icon.py` 把它转成 `app/src/main/res` 下的自适应图标资源）。
 - `jni_android.c`、`front_android.c`：启动、资源路径、生命周期及平台前端接口。
-- `touch_android*`：接入公用 `dm/ios/Sources/dm_touch_controls.c` 状态机；`text_input_jni.c` 将客体同步输入请求接到安卓系统对话框。
+- `touch_android*`：接入公用 `dm/shared/touch/dm_touch_controls.c` 状态机；`text_input_jni.c` 将客体同步输入请求接到安卓系统对话框。
 - `vulkan_present.*`：安卓窗口引用、交换链及呈现。
 - `../gfx/vulkan/`：NVN 回放适配器和 Vulkan 引擎。
 - `compat/`：宿主 Apple 平台接口的安卓实现。
@@ -16,7 +17,7 @@ English: [README.md](README.md)
 
 ## 玩家怎么装
 
-准备 0.1.0 时，此分支尚未发布版本。安卓版本从 0.1.0（版本代码 100）开始，因此安卓通常无法直接覆盖安装版本代码更高的旧版。替换旧版前请备份应用数据；卸载可能会删除这些数据。
+0.2.0 之前此分支没有发布过版本。安卓版本从 0.1.0（版本代码 100）开始，当前版本是 0.2.0（版本代码 200）；安卓通常无法直接覆盖安装版本代码更高的旧版，也会拒绝签名密钥不同的更新。替换旧版前请备份应用数据；卸载可能会删除这些数据。
 
 发布页的 `D2RMobile-android.apk` 不含任何游戏内容（由 `dm/android/tools/shell_apk.sh` 出：三张从游戏文件生成的表换成替身，运行时读导入的 `derived.tsv`，做法同 iOS 壳）。游戏内容用你自己的游戏文件在电脑上做：
 
@@ -44,7 +45,7 @@ python3 dm/tools/d2rm_private_bundle.py --data /path/to/Update/RomFS/data \
   --output /private/path/d2r-data.zip
 python3 dm/android/tools/deploy_private_bundle.py --adb /path/to/adb \
   --aapt /path/to/build-tools/aapt --serial DEVICE_SERIAL \
-  --package com.xiaoboluo.d2r.adaptive --apk /path/to/app-debug.apk \
+  --package com.lovish.d2rmobile.adaptive --apk /path/to/app-debug.apk \
   --bundle /private/path/d2r-data.zip
 ```
 
@@ -86,7 +87,7 @@ APK 和 Git 仓库均不含游戏程序、着色器、游戏美术或存档。�
 | 应用内部 `files/dm/out/` | 使用 `DM_TARGET=android` 生成的 `main`、`sdk` 改写产物，含 patched 模块、fixups 和 gates |
 | 应用内部 `files/dm/shaders/` | 与游戏及 Vulkan 后端匹配的仓外 `.xgs` 包 |
 | 应用内部 `files/dm/overlay/` | 必需 CASC 触摸覆盖层，含 `overlay.manifest`，由匹配源码及用户资源生成 |
-| 应用内部 `files/dm/overlay/touchart/`、`files/dm/overlay/hud_v4_ui/` | 由 `stage_touch_assets.py` 放入的技能图集及其银色剪影、地图图标、圆框、底栏素材，以及技能钮底座（仓库的 `dm/ios/Sources/ControlArt/dm_mobile_socket.png`）。触屏控件与 iOS 同一套画法（`dm/ios/Sources/DmTouchControlArt.h`、`DmTouchOverlay.m`），摇杆用代码画 |
+| 应用内部 `files/dm/overlay/touchart/`、`files/dm/overlay/hud_v4_ui/` | 由 `stage_touch_assets.py` 放入的技能图集及其银色剪影、地图图标、圆框、底栏素材，以及技能钮底座（仓库的 `dm/android/assets/dm_mobile_socket.png`）。触屏控件画它们，摇杆用代码画 |
 | 应用内部 `files/dm/overlay_variants/` | 可选：走覆盖层的自定义开关（目前只有「物品注释与旧译名」）每种组合一份完整覆盖层，各带 `overlay.manifest`；App 启动时把与开关相符的那份叠在 `overlay/` 前面 |
 | 共享 `Download/S2X/D2R Mobile/data/` | 用户资源档案及 `.build.config`，需要安卓“所有文件访问”授权；没有这个目录、而早先的 `Download/data/` 在时，App 沿用 `Download/data/` |
 | 应用内部 `files/dm/derived.tsv`、`files/dm/pack_info.txt` | 从游戏文件生成的数据表（不含游戏内容的发布包启动时读）；导入包的产物代号与生成时刻 |
@@ -95,7 +96,7 @@ APK 和 Git 仓库均不含游戏程序、着色器、游戏美术或存档。�
 
 内部没有主程序时，启动器回退到应用外部私有目录下的 `dm/`。启动前会检查必要路径，但不能据此证明着色器身份及资源兼容性。调试包可使用 `run-as` 导入内部文件，升级使用相同签名覆盖安装，不以卸载或清数据作为升级步骤。真机验证前备份已有存档，不向 PR 上传 APK 或上述私人文件。
 
-覆盖层生成器 `dm/ios/tools/gen_romfs_overlay.py` 支持用 `DM_DESWIZZLE_LIB` 指定本地编译的纹理处理库。生成的精简 CASC 只含变更并引用原资源，不得替换原始资源目录。
+覆盖层生成器 `dm/tools/gen_romfs_overlay.py` 支持用 `DM_DESWIZZLE_LIB` 指定本地编译的纹理处理库。生成的精简 CASC 只含变更并引用原资源，不得替换原始资源目录。
 
 ### 着色器包
 
@@ -103,6 +104,8 @@ APK 和 Git 仓库均不含游戏程序、着色器、游戏美术或存档。�
 
 - **6,927 个是游戏自己着色器的翻译。** 它们出自游戏文件，所以不进 Git、PR 和 APK。`dm/gfx/tools/dmsh_vk.py` 从头做出它们：用 `dm/gfx/tools/dmsh_xlate` 翻成面向 Vulkan 的 SPIR-V，绑定号改成单描述符集的编号（原号 × 6 + 阶段号）、补上「未定格式」存储图像读写的能力、裁掉多余能力，导出 `<键>.vk.json`，再用 `pack_game_shaders.py` 的打包函数写成包。做出的 6,927 个包与 biglawine 鸿蒙着色器流程做出的测试包逐字节相同（`dmsh_vk.py --compare <参考目录> <输出目录>`）。
 - **4 个是 main 程序本体内嵌的查询核**（`q_val0`、`q_val8`、`q_dlt0`、`q_dlt8`；Mac 与 iOS 用 `dm/gfx/nvn/nvn_builtin.h` 里的 MSL 版）。它们是手写的，能从源码做：`python3 dm/gfx/tools/pack_builtin_queries.py --output <新目录>` 用 `glslc`（NDK 的 `shader-tools/` 下就有）编译 `dm/gfx/vulkan/kernels/builtin_queries.comp`，写出这 4 个文件。
+
+要核对完整清单，请用 `dmsh_vk.py --compare-exact <参考目录> <输出目录>`；它也会拒绝多出的包和空参考目录。原有 `--compare` 只检查参考目录中已有的包。
 
 一套包还可以附带 `vk-pipeline-list.seed`。首次启动、还没有 `files/dm/vk-pipeline-list.bin` 时，引擎在启动期间编好种子里列出的管线，种子覆盖的地方第一次去就不会因为现编管线而卡。`dm/android/tools/merge_warm_lists.py` 把几台设备的 `files/dm/vk-pipeline-list.bin` 合成一个种子。种子只能和录它时的那套包一起用，所以随包发放：`dm/tools/d2rm_android.py --warm-seed <文件>` 把它放进导入包（在耗时的步骤之前先核种子），并记在 `pack_info.txt` 的 `WARM_SEED=` 一行。种子放在仓库外。种子只对首次启动有用：手机上已经有 `files/dm/vk-pipeline-list.bin` 的，重新导入后仍用自己的清单。工具的检查随 `make -C dm/host/tests run` 跑（也可以 `python3 dm/tools/tests/test_warm_seed.py`）。实测见 `docs/android-notes/2026-10-22-first-play-stutter.zh-CN.md`。
 
@@ -126,24 +129,45 @@ APK 和 Git 仓库均不含游戏程序、着色器、游戏美术或存档。�
 
 游戏只接受不超过它启动时那张窗口贴图（`dm_uiscreen.c`）的出图尺寸，所以第一次报出去的值是「上限」，之后报当前值。展开 / 折叠时重算当前值、等比缩进上限里，并推通知 31 让游戏重读。先在外屏启动再展开的，只能缩进启动时给的上限：画面铺满但不如展开着启动清晰。相关回归用例在 `dm/android/tests/test_touch_snapshot.c`（`android_view_rect_coordinates`、`android_world_tap_fullscreen`）。
 
+在 macOS 上可从仓库根目录用 `clang -std=gnu11 -O2 -ffunction-sections -fdata-sections -I . dm/android/tests/test_touch_snapshot.c -Wl,-dead_strip -lm -o <临时路径>` 编译独立触控桥测试，再运行生成的程序。测试使用宿主替身，不测试安卓 Java 界面、游戏、震动或设备。
+
 ## 验证与剩余工作
 
 执行根目录贡献检查及 `:app:lintDebug`。纯 Java 输入测试不需要手机：
 
 ```sh
 javac -encoding UTF-8 -d /tmp/dm-input-tests \
-  dm/android/app/src/main/java/com/xiaoboluo/d2r/TextInputRules.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/TextInputRules.java \
   dm/android/tests/TextInputRulesTest.java
-java -cp /tmp/dm-input-tests com.xiaoboluo.d2r.TextInputRulesTest
+java -cp /tmp/dm-input-tests com.lovish.d2rmobile.TextInputRulesTest
 ```
 
 存档导出 / 导入（`SaveTransfer.java`，见 `docs/ANDROID.zh-CN.md`「备份与搬存档」）同样只在临时目录里测：
 
 ```sh
 javac -encoding UTF-8 -d /tmp/dm-save-tests \
-  dm/android/app/src/main/java/com/xiaoboluo/d2r/SaveTransfer.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/SaveTransfer.java \
   dm/android/tests/SaveTransferTest.java
-java -cp /tmp/dm-save-tests com.xiaoboluo.d2r.SaveTransferTest
+java -cp /tmp/dm-save-tests com.lovish.d2rmobile.SaveTransferTest
+```
+
+已准备数据的版本化安装（`GenerationStore.java`：严格清单校验、整代原子切换、崩溃恢复）同样如此测试，并在每个边界注入崩溃：
+
+```sh
+javac -encoding UTF-8 -d /tmp/dm-generation-tests \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/GenerationStore.java \
+  dm/android/tests/GenerationStoreTest.java
+java -cp /tmp/dm-generation-tests com.lovish.d2rmobile.GenerationStoreTest
+```
+
+准备任务（`PreparationJob.java`：单任务、任何退出路径都删除私有密钥副本、错误信息脱敏、可取消、可选保留工具）用假步骤和假密钥文本测试，需与存储类一起编译：
+
+```sh
+javac -encoding UTF-8 -d /tmp/dm-generation-tests \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/GenerationStore.java \
+  dm/android/app/src/main/java/com/lovish/d2rmobile/PreparationJob.java \
+  dm/android/tests/PreparationJobTest.java
+java -cp /tmp/dm-generation-tests com.lovish.d2rmobile.PreparationJobTest
 ```
 
 真机验收须分别记录安装、真实 GPU 出图/帧率、建角、进局、移动停止、NPC 交互、背包/技能、声音、后台恢复及保存重进。无窗口宿主帧率不等于渲染帧率。本后端尚未接入 Metal GPU 计时及实际扫描显示时间，缺失读数不能当作零耗时。
@@ -160,7 +184,7 @@ Vulkan 兼容路径按实际格式能力选择，不根据 Android 版本推断�
 安卓复用上游触控状态机及只读技能绑定观测桥。用自己的匹配RomFS在仓外生成绑定索引和图集PNG：
 
 ```
-python dm/ios/tools/native_art/generate.py <RomFS> --output-dir <仓外native-art>
+python dm/tools/native_art/generate.py <RomFS> --output-dir <仓外native-art>
 ```
 
 只把`dm_touch_native_art.c`复制到现有`DM_GEN_DIR`。CMake要求该仓外索引与原有宿主生成头同时存在。生成新的overlay和HUD后执行：

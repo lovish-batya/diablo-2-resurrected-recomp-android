@@ -1,29 +1,20 @@
 # 在安卓手机上玩
 
-安卓版的做法和 iOS 的「壳」一样：我们在发布页放一个**不含任何游戏内容的 APK**，你用自己的游戏文件在电脑上做一个**导入包**，拷进手机，App 打开时自己导入。不用 adb，不用 Android Studio，也不用自己编 APK。
+安卓版的做法和 iOS 的「壳」一样：App 是一个**不含任何游戏内容的 APK**，它在手机上从你自己的游戏文件准备游戏。不用 adb，不用 Android Studio。给开发者，还有较早的电脑端导入包路线（下文见）。
 
 English: [ANDROID.md](ANDROID.md)
 
-## USB 安装器（实验性）
+## 在手机上准备游戏
 
-仓库提供两个 Python 入口，供已授权的 USB 安卓设备使用。在包含自己基础版和更新版 `.nsp` 或 `.xci` 及 `prod.keys` 的文件夹运行，或显式指定路径：
+装好 APK，打开它，设置界面会让你选择：
+- 手机存储里的 `prod.keys` 文件
+- 存放基础版和更新版 `.nsp` 文件的文件夹
 
-```
-python3 /path/to/repository/install-android-source.py --keys /path/to/prod.keys --packages /path/to/base.nsp /path/to/update.nsp
-python3 /path/to/repository/install-android-release.py --keys /path/to/prod.keys --packages /path/to/base.nsp /path/to/update.nsp
-```
+点「准备游戏」按钮。App 会启动一个前台服务（带进度通知）在手机上本地提取和转换你的游戏文件（根据手机快慢约 15–20 分钟，工作期间需要约等于全部包大小的 2 倍加 9 GB 空闲空间，完成后约 6.3 GB）。任何时候都能从通知栏取消；取消或中断运行不会留下任何东西。准备完成后，下次打开 App 就直接进游戏了。
 
-Windows 上用 `py -3` 替代 `python3`。源码命令需要 Git 工作树，将当前文件构建为本地调试签名 APK。发布版命令每次选择一次最新稳定官方版本，并按 GitHub 的 SHA-256 资源摘要校验 APK 和壳 zip；`--apk` 和 `--shell` 可指定本地匹配文件。发布页附带的安装器包则使用内附源码，并固定发布 ID、标签、源码提交及资源摘要。
+App 只会**读取**你的密钥和包，从不修改它们。准备完成后，手机上的密钥副本会被擦掉。之后你可以删掉手机里的密钥和包来释放空间。
 
-脚本需要 Python 3.11 或更新版本。确认后，它可以下载固定 SHA-256 的安卓 Platform Tools 和 Gradle、按固定提交构建 hactool、必要时下载固定 SHA-512 的 .NET 10 SDK、在本次运行的虚拟环境中安装固定版本 Python 包，并通过已有的安卓 SDK 管理器安装缺少的 SDK 组件。构建 hactool 需要 Git、make 和 GCC。Vulkan 着色器工具、JDK、安卓 SDK 命令行工具以及没有匹配预编壳工具时所需的 clang 目前须另行安装。需要其他 .NET SDK 版本的发布版也须另行安装对应版本。源码构建须设置 `ANDROID_HOME` 并将工具加入 `PATH`；`--adb`、`--hactool`、`--gradle` 和 `--shell` 可指定工具或文件。工具会检查，但不是所有外部指定的二进制都固定版本，因此不保证构建逐字节相同。
-
-安装器检查设备授权、安卓版本、ABI、报告的 Vulkan 版本，以及主机和设备的估算空闲空间。估算较保守，但不能覆盖并发写入或所有文件系统。已有 `Download/S2X/D2R Mobile` 文件夹绝不会被覆盖：使用前请自行移动或备份。脚本不会卸载 App 或清除存档；签名密钥不同时安卓可能拒绝更新。传输后会校验文件哈希，但手机仍须授权 USB 和 App 的所有文件访问权限。打开 App 并等待导入后，再确认清理设备上的导入包。
-
-每次运行在当前目录 `.d2r-installer-work` 下创建新目录（`--workdir` 可修改父目录）。删除运行文件前会询问，包括失败时；临时密钥副本在提取后立即删除。本地生成的调试签名密钥保留在 `~/.d2r-mobile/android`，以便以后更新时保留存档。Windows、Linux 及不间断的完整安装流程尚未验证；macOS 源码构建、导入包生成及 Flip 2 USB 部署已测试，传输因 USB 断连而需要重试，并已在设备上确认首次导入。
-
-非官方本地测试包可以含调试签名 APK、匹配的源码快照、上游壳工具和 `install-android-bundle.py`。该入口使用内附 APK，不选择官方发布版。清单可检查文件意外变化，但不能认证发布者；测试者仍需自备游戏包和密钥。测试包不是官方发布物，也不能覆盖不同密钥签名的 APK。测试包打包工具需要 Git 工作树，且拒绝源码快照中未被该工作树跟踪的文件。
-
-发布维护者：`.github/workflows/android-installer-release.yml` 在稳定版发布时打包标签对应的已跟踪源码，并上传 `D2RMobile-android-installer.zip`。必须先附上匹配的 APK 和壳 zip；若工作流运行时尚未提供，请附上后重跑。重跑接受完全相同的已有安装包，但拒绝替换不同的资源。
+APK 从源码用 `dm/android/tools/shell_apk.py` 编译生成（详见[../dm/android/device/README.md](../dm/android/device/README.md)）。这个分支目前还没发布正式版本，这些都是测试和开发用的构建。
 
 **先看现状：**
 
@@ -34,12 +25,14 @@ Windows 上用 `py -3` 替代 `python3`。源码命令需要 Git 工作树，将
 | 装 APK、导入、进局 | vivo X200 Ultra（Android 16）上走通：授权、导入、建角、进局、各面板、NPC 对话 |
 | 帧率 | 移植作者实测：Redmi K50 Ultra（骁龙 8+ 一代）营地与战斗中位 60 帧；OnePlus 13 能玩 |
 
-## 手机要求
+## 较早的电脑端路线（给开发者）
+
+### 手机要求
 
 - ARM64，Android 12（API 31）及以上，显卡支持 Vulkan 1.1
 - 约 7 GB 空间：游戏资源约 5.6 GB，导入后的内容约 0.7 GB（导入完可以删掉手机上的导入包，省回 0.7 GB）
 
-## 你需要准备的
+### 你需要准备的
 
 - 你自己购买的游戏的文件：Switch 版 1.0.34.0 或 1.0.35.0的 `ExeFS` 与 `RomFS`，见 [GAME_FILES.zh-CN.md](GAME_FILES.zh-CN.md)
 - 这个仓库的源码，**与 APK 是同一个发布版本**（App 会核对，不一致会直说）
@@ -49,9 +42,15 @@ Windows 上用 `py -3` 替代 `python3`。源码命令需要 Git 工作树，将
 - Vulkan SDK 里的 `spirv-opt`、`spirv-val`、`glslc`：Windows / Linux 装 [LunarG Vulkan SDK](https://vulkan.lunarg.com/)；macOS `brew install spirv-tools shaderc`。`spirv-opt` 要新到支持 `--trim-capabilities`（工具会检查）；安卓 NDK 自带的那份太旧，别让它排在 `PATH` 前面。`glslc` 也可以用安卓 NDK 里的
 - 约 2 GB 磁盘空间：缓存与中间产物约 0.9 GB（放在 `DM_ROOT`，缺省 `~/dm-work`），做出的导入包约 0.7 GB
 
+生成的界面资源默认放在 `DM_ROOT/build/cache/dm/android-assets`。可分别用
+`DM_GEN_ASSETS` 与 `DM_NATIVE_ART_DIR` 指定资源和原生美术目录；这些从游戏
+衍生的文件须自行保管，不要分发。
+
 缺什么，工具一开头会逐项列出来、告诉你去哪拿。
 
-## 第一步：在电脑上做导入包
+覆盖层生成器或项目自带的技能钮底座美术发生变化（包括本次共享代码迁移）时，APK 的源码指纹也会改变。须重新生成并导入匹配的完整导入包及其变体；旧覆盖层会被拒绝。更换构建前请备份存档，不要通过卸载来绕过签名不匹配。
+
+### 第一步：在电脑上做导入包
 
 在仓库根目录：
 
@@ -66,6 +65,18 @@ python3 dm/tools/d2rm_android.py --shell <D2RMobile-shell-build-input.zip 的路
 ```
 
 工具只从这个 zip 的 `Tools/` 里取预编的着色器翻译工具和贴图库，所以 .NET SDK 和 clang 都不用装；zip 必须与源码是同一个发布版本（产物代号对不上工具会停下）。
+
+`--shell` 也接受使用同一资源名的安卓专用工具包，旧 iOS 壳 zip 仍受支持。安卓工具包会检查产物代号、源码指纹、文件清单与摘要，但这些检查不能认证本地 zip 的来源；从发布页下载时还会检查所选发布版的资源摘要。
+
+### 制作安卓专用工具包
+
+此打包工具仍属实验性质，分发前须审查完整的第三方许可与声明。在各平台编译匹配的 NativeAOT 翻译工具（macOS：`dotnet publish dm/gfx/tools/dmsh_xlate -c Release -r osx-arm64 -p:PublishAot=true -p:StripSymbols=true -warnaserror:NU1900,NU1903,NU1904 -o <mac目录>`；Windows 使用 `-r win-x64` 和 `<win目录>`）。使用仍受支持且已修补的 SDK，不要关闭 NuGet 漏洞审计；审计服务不可用或报告高危、严重漏洞时，上述参数会让构建失败，但不能代替来源与依赖审查。隔离构建中的 ILCompiler 10.0.5 报告了 GHSA-p3jp-9v83-76w9；10.0.14 还原并构建成功，未报告该漏洞。这不能证明现有二进制的版本或安全性。在 Apple 芯片 Mac 上用 `bash dm/tools/deswizzle_build.sh <贴图库目录>` 编译两个平台的贴图库，需要带 `lld-link` 的 LLVM。该脚本会替换输出目录，请使用空的临时目录。然后在 macOS arm64 或 Windows x64 上运行：
+
+```
+python3 dm/tools/android_tools_bundle.py --mac-translator <mac目录>/dmsh_xlate --win-translator <win目录>/dmsh_xlate.exe --deswizzle-dir <贴图库目录> D2RMobile-shell-build-input.zip
+```
+
+工具会运行本机翻译器检查指纹，检查两份二进制内嵌源码以及贴图库的源码标记。分发前还须在 Windows 上独立运行 Windows 翻译器的 `--source-sha`。翻译器指纹只涵盖 `Program.cs` 和项目文件，不包括传递依赖；须使用可信的、由匹配源码构建的二进制。参与指纹计算的源码须使用 LF 换行；即使启用 `core.autocrlf`，新检出的仓库也会按仓库属性保留 LF。若旧 Windows 工作树里的这些文件仍为 CRLF，请使用新检出的仓库。工具不会覆盖已有输出；输入与工具包中不得包含游戏文件、密钥、存档或签名材料。
 
 `<游戏文件目录>` 是 Switch 版 3.3.94012 的 `Update` 目录（里面有 `ExeFS` 和 `RomFS`）。它会改写游戏程序（安卓目标）、取出并翻译全部着色器、生成触屏覆盖层与几张数据表，最后写出 `<输出目录>/android/`：
 
@@ -88,7 +99,7 @@ python3 dm/tools/d2rm_android.py --warm-seed <种子文件> <游戏文件目录>
 
 种子文件放在仓库外。它只在 App 首次启动时读，所以对刚装好的 App 有用；已经玩过的手机用自己记下的清单，重新导入也一样。
 
-## 第二步：把文件拷进手机
+### 第二步：把文件拷进手机
 
 用 USB 连电脑（手机选「文件传输」），在手机存储的 `Download` 里建 `S2X/D2R Mobile/`，放两样东西：
 
@@ -99,9 +110,9 @@ Download/S2X/D2R Mobile/data/      游戏资源：你游戏文件 RomFS/data 里
 
 `data` 里要的 18 个档案见 [GAME_FILES.zh-CN.md](GAME_FILES.zh-CN.md) 的「手机上要放的那个游戏资源文件夹」；另外别漏了 `.build.config`（点开头的隐藏文件，电脑上常看不见；存成不带点的 `build.config` 也认）。有 `.data.holes` 文件的话一起拷，不拷也行。
 
-## 第三步：装 APK、打开
+### 第三步：装 APK、打开
 
-1. 从[发布页](https://github.com/jhaizhou-ops/d2r-mobile/releases)下载 `D2RMobile-android.apk`，拷进手机，在「文件管理」里点它安装。手机可能先要你允许「安装未知应用」，也可能弹安全检测页，按提示确认即可。
+1. 从[发布页](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases)下载 `D2RMobile-android.apk`，拷进手机，在「文件管理」里点它安装。手机可能先要你允许「安装未知应用」，也可能弹安全检测页，按提示确认即可。
 2. 打开 App。它要「所有文件访问」权限才能读 `Download` 里的游戏资源：点屏幕进系统设置，打开后返回。
 3. App 发现 `android` 导入包，会带进度条把它导入到自己的内部目录（第一次一两分钟，留在这个页面），然后进游戏。
 

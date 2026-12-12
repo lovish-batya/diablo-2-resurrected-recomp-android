@@ -15,19 +15,15 @@
 No game files needed:
 
 - [ ] `python3 dm/i18n/scan_literals.py`
-- [ ] `python3 dm/ios/tools/dm_i18n.py --check`
+- [ ] `python3 dm/i18n/dm_i18n.py --check`
 
-Game files and a workspace prepared by `./setup.sh` needed:
+Game files and a prepared workspace needed:
 
 - [ ] `make -C dm/host/tests run`
-- [ ] `make -C dm/gfx/tests run`
-- [ ] `make -C dm/ios/tests test`
 - [ ] `dm/verify/regress.sh` (with `--fresh` if `dm/tools/patch_nso.py` changed)
-- [ ] `cd dm/ios && ./run.sh build`
-- [ ] `dm/ios/tools/smoke_mac.sh 1`
-- [ ] `dm/ios/tools/check_hud_gen.sh`
+- [ ] `dm/android/tests` (requires Android build environment)
 
-Anything else you ran, and on what (Mac host, iOS package on a Mac, which device):
+Anything else you ran, and on what device:
 
 ## Visible changes
 
@@ -38,7 +34,7 @@ Anything else you ran, and on what (Mac host, iOS package on a Mac, which device
 ## No game content
 
 - [ ] This change contains no game files, nothing generated from game files, no keys, and no built package
-- [ ] It does not carry the local rewrites `./setup.sh` makes to `dm/gfx/tools/dmsh_chain.lock`, `dm/gfx/nvn/dmsh_chain.h` and `dm/gfx/nvn/c1_full.tsv`
+- [ ] It does not carry the local rewrites to `dm/gfx/tools/dmsh_chain.lock`, `dm/gfx/nvn/dmsh_chain.h` and `dm/gfx/nvn/c1_full.tsv`
 
 ## Comments
 

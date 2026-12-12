@@ -59,7 +59,7 @@ Redmi K50 Ultra, Snapdragon 8+ Gen 1, Adreno 730, HyperOS 3 / Android 15 (API 35
 | Step | Result |
 |---|---|
 | `adb install` (first install) | Success. The manifest's `android.hardware.vulkan.version` 1.3 does not block sideloading on this Vulkan 1.1 device |
-| All-files access | `appops set --uid com.xiaoboluo.d2r MANAGE_EXTERNAL_STORAGE allow` |
+| All-files access | `appops set --uid com.lovish.d2rmobile MANAGE_EXTERNAL_STORAGE allow` |
 | Game files | Upstream's trimmed pack (18 archives, 4 `.holes`, `build.config`) pushed to `Download/data` in 2 min |
 | Modules | r44 Android `out/` (24 files, 79 MB) copied into `files/dm/out/` with `run-as` |
 | Launch, no shaders | 23 files linked, then stops at `boot: no shader bundles` (error screen, as designed) |

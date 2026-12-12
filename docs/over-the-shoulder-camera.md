@@ -2,9 +2,9 @@
 
 中文：[over-the-shoulder-camera.zh-CN.md](over-the-shoulder-camera.zh-CN.md) · Typeset PDF (Chinese): [over-the-shoulder-camera.zh-CN.pdf](over-the-shoulder-camera.zh-CN.pdf)
 
-Turns the isometric top-down game into a shooter-style over-the-shoulder follow camera, inside the graphics translation layer. Off by default. Available on iOS / Mac (Metal backend) and Android (Vulkan backend); HarmonyOS shares the Vulkan code but has not been run on a HarmonyOS device yet.
+Turns the isometric top-down game into a shooter-style over-the-shoulder follow camera, inside the graphics translation layer. Off by default. Available on Android (Vulkan backend) only.
 
-**In one sentence:** the game itself is not changed at all. On the picture side, in the layer that translates NVN to Metal, the "main camera" constant buffer the game uploads every frame is replaced with our own perspective matrices; on the input side, touch points and stick directions on the perspective picture are converted back to points and directions on the original orthographic picture before the game sees them. The game still believes it is top-down; the player sees an over-the-shoulder view.
+**In one sentence:** the game itself is not changed at all. On the picture side, in the layer that translates NVN to Vulkan, the "main camera" constant buffer the game uploads every frame is replaced with our own perspective matrices; on the input side, touch points and stick directions on the perspective picture are converted back to points and directions on the original orthographic picture before the game sees them. The game still believes it is top-down; the player sees an over-the-shoulder view.
 
 ## Trying it
 
@@ -22,15 +22,14 @@ The environment variables below are for development and testing:
 | `DM_CAM_TAU` | camera follow time constant (seconds) | 0.35 |
 | `DM_CAM_NEAR` | near plane | 0.3 |
 
-On a Mac, put `DM_CAM=1` in front of the launch command; on iOS add it under Xcode Scheme → Run → Environment Variables. The log shows `DM_CAM=1：镜头实验开` once and then `镜头实验：第 N 次改相机` every 600 camera replacements.
+On Android, these environment variables can be set in the build or via system properties.
 
 
 ## Where the code is
 
 | Place | What it does |
 |---|---|
-| `dm/gfx/nvn/nvn_mtl.m`: `cam_mode` / `cam_build` / `cam_patch`, plus one line in `encode_args` | recognises the main camera and scene blocks, binds a modified copy (one per block per frame); the math is the shared `dm/gfx/vulkan/engine/xbg_cam.h` (follow, turns, wall pull, boom, reach, look-ahead), the same as on Android / HarmonyOS |
-| `dm/gfx/vulkan/engine/xbg_cam.h`, `xbg_game.cpp` (`cam` namespace) | the same camera on the Vulkan side (Android / HarmonyOS); `tests/cam_test.cpp` tests the math |
+| `dm/gfx/vulkan/engine/xbg_cam.h`, `xbg_game.cpp` (`cam` namespace) | camera math (follow, turns, wall pull, boom, reach, look-ahead) on the Vulkan side (Android); `tests/cam_test.cpp` tests the math |
 | `dm/host/dm_cam.c` | state shared between the two threads (matrices, wanted heading); stick conversion and tap conversion |
 | `dm/host/hle_hid.c`: one line at the controller poll | converts the sticks before the game gets them |
 | `dm/host/dm_world.c`: `w_hit`, `w_watch_step` | converts a tap per target depth when tapping NPCs / objects / corpses; reverse lookup for the test tool |
@@ -176,7 +175,7 @@ Not one of the original hit rules changes; only "where the tap is" does. The tes
 | whole stretches of ground and walls vanish | — | the compute shader culling against the orthographic frustum got the new matrices too | excluded by shader fingerprint |
 | depth-based effects misplaced | — | shaders pick the depth reconstruction formula by the "orthographic flag" | flag 0, parameters from the perspective projection; camera position, view direction and linear depth origin in the scene constants updated too |
 
-## 6. Measurements (original implementation, iOS App running on a Mac)
+## 6. Measurements (Android implementation)
 
 | Test | Expected | Result |
 |---|---|---|
@@ -192,7 +191,6 @@ Not one of the original hit rules changes; only "where the tap is" does. The tes
 - **Dungeons have missing walls and look dark**: the scenes are designed for a top-down view and that shows in perspective.
 - **Tap-to-walk on the ground** does not exist (the original touch controls do not have it either).
 - **First person** is picture only; input is not converted.
-- **Android / HarmonyOS** (Vulkan backend) are not wired up: the main camera signature and offsets are game data, independent of the backend, and the math in `cam_build` carries over as is; what is needed is the one place in the Vulkan backend where constant buffers are bound.
 
 ## 8. Doing the same in another game, in this order
 

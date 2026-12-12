@@ -1,77 +1,20 @@
 # Playing on an Android phone
 
-The Android version works like the iOS shell: the release page has an **APK that contains no game content**, you make an **import pack** on a computer from your own game files, copy it to the phone, and the App imports it when you open it. No adb, no Android Studio, and no need to build the APK yourself.
+The Android version works like the iOS shell: the app is an **APK that contains no game content**, and it prepares the game on the phone from your own files. No adb, no Android Studio. For developers, an older computer-side import-pack route is still available (see below).
 
 中文：[ANDROID.zh-CN.md](ANDROID.zh-CN.md)
 
-## USB installer (experimental)
+## Set up on the phone
 
-The repository includes two Python entry points for an authorized USB-connected
-Android device. Run them from the folder containing your own base and update
-`.nsp` or `.xci` files and `prod.keys`; alternatively supply explicit paths:
+Install the APK, open it, and the setup screen will ask you to pick:
+- your `prod.keys` file from your phone's storage
+- the folder containing your base and update `.nsp` files
 
-```
-python3 /path/to/repository/install-android-source.py --keys /path/to/prod.keys --packages /path/to/base.nsp /path/to/update.nsp
-python3 /path/to/repository/install-android-release.py --keys /path/to/prod.keys --packages /path/to/base.nsp /path/to/update.nsp
-```
+Tap the Prepare button. The app will then run a foreground service with a progress notification to extract and convert your game files locally (about 15–20 minutes depending on your phone, needs about 2× the total package size plus 9 GB of free space while working, about 6.3 GB afterwards). You can cancel at any time from the notification; a cancelled or interrupted run leaves nothing behind. Once the setup finishes, the next time you open the app it goes straight into the game.
 
-On Windows use `py -3` in place of `python3`. The source command requires a
-Git working tree and builds its current files into a locally debug-signed APK.
-The release command selects the latest stable official release once per run and
-checks the release APK and shell zip against GitHub's SHA-256 asset digests.
-`--apk` and `--shell` can point to matching files already on disk. A release
-installer bundle attached to a release instead uses that release's bundled
-source and pins its release ID, tag, source commit and asset digests.
+The app only *reads* your keys and packages, never modifies them. After the setup, the key copy on the phone is wiped. You can delete the keys and packages from your phone afterwards to free up space.
 
-The scripts require Python 3.11 or newer. After confirmation they can download
-SHA-256-pinned Android Platform Tools and Gradle, build hactool at a pinned
-commit, download a SHA-512-pinned .NET 10 SDK when required, install pinned
-Python packages in a run-local virtual environment, and
-use an existing Android SDK manager to install missing SDK components. Git,
-make and GCC are needed to build hactool. The Vulkan shader tools, a JDK,
-Android SDK command-line tools, and, where no matching prebuilt shell tools are
-available, clang must currently be installed separately. Releases requiring a
-different .NET SDK version also need it installed separately. Set
-`ANDROID_HOME` for source builds and put the needed tools on `PATH`; `--adb`,
-`--hactool`, `--gradle`, and `--shell` can supply particular tools or files.
-The installed tools are checked, but not every externally supplied binary is
-version-pinned. This is not a guarantee of byte-identical builds.
-
-The installer checks device authorization, Android version, ABI, reported Vulkan
-version and estimated host and device free space. Space estimates are
-conservative and cannot account for concurrent writes or every filesystem.
-Existing `Download/S2X/D2R Mobile` folders are never overwritten: move or back
-up existing content yourself before using this installer. It never uninstalls
-the app or clears saves; Android may reject an update if its signing key differs.
-The script checks file hashes after transfer, but the phone still requires USB
-authorization and the app's all-files-access permission. Open the app and wait
-for import before confirming device import-pack cleanup.
-
-Each run uses a new directory under `.d2r-installer-work` in the current folder
-(`--workdir` changes its parent). It asks before deleting run files, including
-on failure; temporary key copies are removed immediately after extraction.
-Locally generated debug signing keys persist under `~/.d2r-mobile/android` so
-future builds can update without losing saves. Windows and Linux execution and
-an uninterrupted full installer run have not yet been verified. A macOS source
-build, import-pack generation, and USB deployment have been tested on a Flip 2;
-the transfer required a retry after USB disconnections, and first-launch import
-was confirmed on the device.
-
-Unofficial local test bundles can contain a debug-signed APK, its matching
-source snapshot, the upstream shell tools and `install-android-bundle.py`.
-That entry point uses the included APK rather than selecting an official
-release. Its manifest checks bundle files for accidental changes but does not
-authenticate the publisher. A test recipient still supplies their own game
-packages and keys. These bundles are not official release artifacts and do not
-upgrade APKs signed with a different key. The bundle packager requires a Git
-checkout and rejects source snapshot files not tracked by that checkout.
-
-Release maintainers: `.github/workflows/android-installer-release.yml` packages
-the tagged, tracked source and uploads `D2RMobile-android-installer.zip` when a
-stable release is published. The matching APK and shell zip must be attached
-first; if they are unavailable when the workflow runs, attach them and rerun
-the job. A rerun accepts an identical existing installer but refuses to replace
-a different asset.
+APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). Since this fork has no published release yet, they are tested and development builds only.
 
 **Where it stands:**
 
@@ -82,12 +25,14 @@ a different asset.
 | Installing the APK, importing, playing | Works on a vivo X200 Ultra (Android 16): permission, import, character creation, playing, panels, NPC dialogs |
 | Frame rate | Measured by the port's authors: median 60 fps in the camp and in fights on a Redmi K50 Ultra (Snapdragon 8+ Gen 1); playable on a OnePlus 13 |
 
-## Phone requirements
+## Older computer-side route for developers
+
+### Phone requirements
 
 - ARM64, Android 12 (API 31) or later, a GPU with Vulkan 1.1
 - About 7 GB free: about 5.6 GB of game resources plus about 0.7 GB of imported content (after the import you can delete the import pack on the phone and get 0.7 GB back)
 
-## What you need
+### What you need
 
 - The files of the game you bought: `ExeFS` and `RomFS` of the Switch version 1.0.34.0 or 1.0.35.0; see [GAME_FILES.md](GAME_FILES.md)
 - The source of this repository **from the same release as the APK** (the App checks and tells you if they differ)
@@ -97,9 +42,18 @@ a different asset.
 - `spirv-opt`, `spirv-val` and `glslc` from the Vulkan SDK: the [LunarG Vulkan SDK](https://vulkan.lunarg.com/) on Windows / Linux, `brew install spirv-tools shaderc` on macOS. `spirv-opt` must be new enough to support `--trim-capabilities` (the tool checks); the copy that ships with the Android NDK is too old, so do not let it come first on `PATH`. `glslc` from the Android NDK works too
 - About 2 GB of disk space: about 0.9 GB of caches and intermediate products (in `DM_ROOT`, default `~/dm-work`) and about 0.7 GB for the import pack
 
+Generated UI assets stay under `DM_ROOT/build/cache/dm/android-assets` by
+default. `DM_GEN_ASSETS` and `DM_NATIVE_ART_DIR` can override the asset and
+native-art directories; keep these game-derived files private.
+
 The tool lists anything missing at the start and says where to get it.
 
-## Step 1: make the import pack on a computer
+Overlay generator or project-owned socket artwork changes, including the shared
+code moves, change the APK's source fingerprint. Regenerate and reimport the
+complete matching pack, including its variants; older overlays are rejected.
+Back up saves before changing builds, and do not uninstall to bypass a signing mismatch.
+
+### Step 1: make the import pack on a computer
 
 From the repository root:
 
@@ -114,6 +68,45 @@ python3 dm/tools/d2rm_android.py --shell <path to D2RMobile-shell-build-input.zi
 ```
 
 The tool only takes the prebuilt shader translator and texture library from that zip's `Tools/` folder, so neither the .NET SDK nor clang is needed; the zip must come from the same release as the source (the tool stops if their product codes differ).
+
+`--shell` also accepts an Android-only tools bundle with the same asset name.
+Legacy iOS shell ZIPs remain supported. The Android-only format checks its
+product, source fingerprints, inventory and file hashes; these checks do not
+authenticate a locally supplied ZIP. Release downloads are separately checked
+against the selected release's asset digest.
+
+### Building an Android-only tools bundle
+
+This producer is experimental and its complete third-party license/notice
+closure must be reviewed before distribution. Build the matching NativeAOT
+translator on each host (`dotnet publish dm/gfx/tools/dmsh_xlate -c Release
+-r osx-arm64 -p:PublishAot=true -p:StripSymbols=true
+-warnaserror:NU1900,NU1903,NU1904 -o <mac-dir>`, and on Windows use
+`-r win-x64` and `<win-dir>`). Use a supported, patched SDK and do not disable
+NuGet vulnerability auditing. The warning policy fails the build if the audit
+service cannot be reached or reports a high- or critical-severity advisory; it
+does not replace a provenance and dependency review. An isolated build with
+ILCompiler 10.0.5 reported GHSA-p3jp-9v83-76w9; 10.0.14 restored and built
+without that advisory. This does not establish the version or safety of
+existing binaries. On an Apple silicon Mac, build both
+texture libraries with `bash dm/tools/deswizzle_build.sh <deswizzle-dir>`;
+it requires LLVM with `lld-link` and replaces that output directory. Choose an
+empty, disposable directory. Then run on macOS arm64 or Windows x64:
+
+```
+python3 dm/tools/android_tools_bundle.py --mac-translator <mac-dir>/dmsh_xlate --win-translator <win-dir>/dmsh_xlate.exe --deswizzle-dir <deswizzle-dir> D2RMobile-shell-build-input.zip
+```
+
+The producer checks the local translator by running it, checks embedded
+source in both binaries and checks the deswizzle source stamp. Run the Windows
+translator's `--source-sha` on Windows independently before distributing it.
+The translator fingerprint covers `Program.cs` and its project file, not its
+transitive dependencies; use trusted binaries from the matching source build.
+The fingerprinted source files require LF line endings; a fresh Git checkout
+applies the repository's attributes even when `core.autocrlf` is enabled. Use a
+fresh checkout if an older Windows working tree still has CRLF in those files.
+The producer refuses to overwrite an existing output. Keep game files, keys,
+saves and signing material out of these inputs and the bundle.
 
 `<game files directory>` is the `Update` directory of the Switch version 3.3.94012 (with `ExeFS` and `RomFS` in it). The tool rewrites the game program for Android, extracts and translates every shader, generates the touch overlay and a few data tables, and writes `<output directory>/android/`:
 
@@ -136,7 +129,7 @@ python3 dm/tools/d2rm_android.py --warm-seed <seed file> <game files directory> 
 
 Keep the seed file outside the repository. It is only read on the App's first launch, so it helps a fresh install; a phone that has already played keeps the list it records itself, even after a new import.
 
-## Step 2: copy the files to the phone
+### Step 2: copy the files to the phone
 
 Connect the phone by USB (choose "File transfer" on the phone) and, in the phone's `Download`, create `S2X/D2R Mobile/` holding two things:
 
@@ -147,9 +140,9 @@ Download/S2X/D2R Mobile/data/      game resources: the 18 .data archives and .bu
 
 The 18 archives are listed in [GAME_FILES.md](GAME_FILES.md) in the section The "game resource folder" that goes on the phone; do not forget `.build.config` as well (a hidden file starting with a dot that computers often do not show; `build.config` without the dot is accepted too). Copy any `.data.holes` files along with them if you have them; they are optional.
 
-## Step 3: install the APK and open it
+### Step 3: install the APK and open it
 
-1. Download `D2RMobile-android.apk` from the [release page](https://github.com/jhaizhou-ops/d2r-mobile/releases), copy it to the phone and tap it in the file manager to install. The phone may first ask you to allow "install unknown apps" or show a security check; confirm as it asks.
+1. Download `D2RMobile-android.apk` from the [release page](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases), copy it to the phone and tap it in the file manager to install. The phone may first ask you to allow "install unknown apps" or show a security check; confirm as it asks.
 2. Open the App. It needs "All files access" to read the game resources in `Download`: tap the screen to open the system setting, turn it on and come back.
 3. The App finds the `android` import pack and imports it into its internal storage with a progress screen (a minute or two the first time; stay on that screen), then starts the game.
 

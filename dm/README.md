@@ -1,4 +1,4 @@
-# dm/ — rewriter, host, graphics layer, iOS shell and verification
+# dm/ — rewriter, host, graphics layer and verification
 
 中文：[README.zh-CN.md](README.zh-CN.md)
 
@@ -9,7 +9,6 @@ The steps for preparing the environment and building the app are not repeated he
 - Overview and the three build steps: [../README.md](../README.md)
 - Dependencies and versions: [../docs/DEPENDENCIES.md](../docs/DEPENDENCIES.md)
 - How to prepare the game files and where to put them: [../docs/GAME_FILES.md](../docs/GAME_FILES.md)
-- One command to prepare the workspace: `../setup.sh`
 
 Below, `$DM_ROOT` is the workspace root directory (default `~/dm-work`): the game files, rewrite build outputs, caches and run logs all live under it and are not committed to the repository.
 
@@ -69,11 +68,7 @@ Online features such as multiplayer, friends and the shop are out of scope: the 
 
 ### 4. Graphics layer (`gfx/`)
 
-The game draws with NVN (the Switch graphics interface). `main` imports only one entry that fetches function addresses, `nvnBootstrapLoader`; the host forcibly takes it over, and not a single instruction of the NVN driver in the SDK is executed. `gfx/nvn/hle_nvn.c` records the game's NVN calls as commands, and `gfx/nvn/nvn_mtl.m` replays them as Metal calls. The shaders are not hand-written: the game's original shaders are translated offline into Metal shader libraries by the translation chain under `gfx/tools/` (the last few steps of `../setup.sh`). See [gfx/README.md](gfx/README.md) for details.
-
-### 5. iOS shell (`ios/`)
-
-The App compiles the sources of `host/` and `gfx/` in directly. The front-end interface `host/front.h` is implemented on the Mac by `host/front_mac.m` and on iOS by `ios/Sources/front_ios.m`. The rewritten module images are turned into embedded assembly by `ios/tools/gen_embed.py` and compiled into the executable; the iOS branch of `loader.c` does not copy code, it only maps these blocks back at their original relative positions. Touch controls and the user interface are also in `ios/`. See [ios/README.md](ios/README.md) for details.
+The game draws with NVN (the Switch graphics interface). `main` imports only one entry that fetches function addresses, `nvnBootstrapLoader`; the host forcibly takes it over, and not a single instruction of the NVN driver in the SDK is executed. `gfx/nvn/hle_nvn.c` records the game's NVN calls as commands, and `gfx/nvn/nvn_mtl.m` replays them as Metal calls. The shaders are not hand-written: the game's original shaders are translated offline into Metal shader libraries by the translation chain under `gfx/tools/`. See [gfx/README.md](gfx/README.md) for details.
 
 ## Directories
 
@@ -81,17 +76,18 @@ The App compiles the sources of `host/` and `gfx/` in directly. The front-end in
 |---|---|
 | `PRODUCT` | The codename of the current rewrite build output, one line |
 | `tools/` | The rewriter `patch_nso.py`, the build output script `product.sh`, `dmx.py` for reading the game's resource storage, `casc_overlay.py` for rewriting the resource storage at build time, and a batch of code-reading and analysis scripts |
-| `host/` | The host: loading, system call and system library takeover, the Mac front end, in-game features; `host/tests/` holds the unit tests |
+| `host/` | The host: loading, system call and system library takeover, in-game features; `host/tests/` holds the unit tests |
 | `gfx/` | The graphics layer: `nvn/` (interface layer and Metal replay), `tex/` (texture formats and deswizzling), `tools/` (shader translation chain), `tests/` |
-| `ios/` | The iOS App: `Sources/`, the project description `project.yml`, the build-and-install script `run.sh`, `tools/` (asset generation, smoke tests, UI regression), `tests/` |
 | `verify/` | Verification: the rewrite-equivalence regression `regress.sh`, the full acceptance run `accept.sh`, and the scripts and format descriptions its items use |
 | `data/` | Small data shipped with the repository: the registry of borrowed paths for the resource overlay. The startup prefetch list is not in the public repository: without it there is no prefetch, and startup skips one step of decoding ahead of time |
 | `i18n/` | The Chinese-English string table `ui_text.tsv`; `scan_literals.py` checks that all Chinese text the player can see goes through this table, with exceptions registered in `literal_whitelist.tsv` |
 | `third_party/` | Third-party code, see [../docs/DEPENDENCIES.md](../docs/DEPENDENCIES.md) |
+| `android/` | Android: the host and graphics layer compiled into the native library, the Android activity that launches it, and system integration. See [android/README.md](android/README.md) |
+| `shared/` | Shared code between host and Android integration |
 
 ## Common workflows
 
-**Rewrite the three modules** (already included in `../setup.sh`; rerun after changing `patch_nso.py` or changing the codename):
+**Rewrite the three modules** (rerun after changing `patch_nso.py` or changing the codename):
 
 ```
 dm/tools/product.sh build
@@ -107,12 +103,12 @@ dm/verify/regress.sh [build output directory] [module…]
 
 It does three things: a structural check (`structck.py`), a before/after equivalence trial of every rewritten site using Unicorn (a CPU emulation library) (`equiv.py`), and host gate functionality (`gatefn`). The default build output directory is `product.sh path keypage`, and the default modules are `main sdk subsdk0`. `--fresh` first produces a fresh output with the current rewriter and then verifies it; `--struct-only` skips the equivalence trial. If any item fails the exit code is 1.
 
-**Build and run the Mac host**:
+**Build and run the host**:
 
 ```
 make -C dm/host
 cd dm/host
-DM_ROMFS=<Update/RomFS directory> DM_SAVE=<save directory> DM_TEMP=<temporary directory> DM_WINDOW=1 \
+DM_ROMFS=<Update/RomFS directory> DM_SAVE=<save directory> DM_TEMP=<temporary directory> \
   ./dmhost "$(../tools/product.sh path touch)" main sdk
 ```
 
@@ -121,16 +117,15 @@ Usage is `dmhost <build output directory> [module…] [-- game arguments…]`. `
 | Switch | Effect |
 |---|---|
 | `DM_ROMFS` / `DM_SAVE` / `DM_TEMP` | The host directories for the three mount points: game resources, saves, temporary files |
-| `DM_WINDOW=1` | Open a window and show the picture (no window if unset) |
-| `DM_AUDIO=1` | Actually play sound on the Mac (by default no sound is played, but audio buffers are consumed in real time) |
+| `DM_AUDIO=1` | Actually play sound on the host (by default no sound is played, but audio buffers are consumed in real time) |
 | `DM_WATCH=<seconds>` | Watchdog: end the process when the time is up |
 | `DM_SVC=1` / `DM_IMPORTS=1` / `DM_DBG=1` | Log, respectively, memory-related system calls, import resolution and takeover, and the game's own debug output |
 
-**Unit tests**: `make -C dm/host/tests run`, `make -C dm/gfx/tests run`, `make -C dm/ios/tests test`.
+**Unit tests**: `make -C dm/host/tests run`, `make -C dm/gfx/tests run`, `make -C dm/android/tests run`.
 
-**Build the iOS package**: `cd dm/ios && ./run.sh build`; to install on a device use `./run.sh install`. For signing configuration see the top-level README.
+**Build the Android package**: `cd dm/android && ./build.sh`; to install on a device use `./build.sh install`. For signing configuration see the top-level README.
 
-**Full acceptance run**: `dm/verify/accept.sh [--fast|--full]` runs rewrite equivalence, save-file comparison, the screenshot gate, unit tests, the iOS build, functional cases and more together. Besides the game files it also needs reference run data and standard save files, which are not provided with the repository; the emulator driver scripts used to obtain the reference run data are not shipped either, so the full acceptance run cannot be run with this repository alone.
+**Full acceptance run**: `dm/verify/accept.sh [--fast|--full]` runs rewrite equivalence, save-file comparison, the screenshot gate, unit tests, the Android build, functional cases and more together. Besides the game files it also needs reference run data and standard save files, which are not provided with the repository; the emulator driver scripts used to obtain the reference run data are not shipped either, so the full acceptance run cannot be run with this repository alone.
 
 ## Files in host/
 
@@ -174,16 +169,16 @@ Usage is `dmhost <build output directory> [module…] [-- game arguments…]`. `
 
 | File | Responsible for |
 |---|---|
-| `front.h`, `front_mac.m` | The front-end interface and its Mac implementation (window, keyboard) |
+| `front.h` | The front-end interface |
 | `dm_input.h` | The state the front end writes for the input layer |
 | `crash.c` | Crash state printing, watchdog |
 | `diag.c` | The probe `DM_PROBE`, the UI message log `DM_UIMSG`, main-thread sampling `DM_SAMPLE` |
-| `memstat.m`, `hle_count.c`, `hle_fdstat.c` | Memory accounting, takeover call counts, file descriptor statistics |
+| `hle_count.c`, `hle_fdstat.c` | Takeover call counts, file descriptor statistics |
 | `romfs_validate.c` | Checks the game resource directory at startup |
 
 **In-game features**
 
-The `dm_*.c` files are features and touch adaptations added on top of the original game; the comment at the top of each file explains what it does and which addresses in the game it relies on. For example `dm_cursor.c`, `dm_world.c`, `dm_actions.c` (touch selection, interacting with the world, buying/selling and spending points), `dm_hud.c` (the numbers on the bottom interface), `dm_vault.c` and `dm_vault_ui.c` (the Chronicle vault), `dm_pouch.c` (the pouch), `dm_rift.c` (the rift), `dm_cloudsync.c` (iCloud save sync), `dm_custom.c` (the switches for these features). The addresses in the files are all offsets into the original 3.3.94012 image.
+The `dm_*.c` files are features and touch adaptations added on top of the original game; the comment at the top of each file explains what it does and which addresses in the game it relies on. For example `dm_cursor.c`, `dm_world.c`, `dm_actions.c` (touch selection, interacting with the world, buying/selling and spending points), `dm_hud.c` (the numbers on the bottom interface), `dm_vault.c` and `dm_vault_ui.c` (the Chronicle vault), `dm_pouch.c` (the pouch), `dm_rift.c` (the rift), `dm_custom.c` (the switches for these features). The addresses in the files are all offsets into the original 3.3.94012 image.
 
 ## Generating assets from your game files
 
@@ -201,26 +196,24 @@ The repository contains no images, tables or text derived from the original game
 
 **Which command to run**
 
-- Build the iOS package: `cd dm/ios && ./run.sh build`. It automatically runs `tools/gen_assets.py` and the host table header generation at the start; there is no need to run them separately.
-- Generate assets only: `python3 dm/ios/tools/gen_assets.py [<Update/RomFS>]`. Nothing is regenerated if the inputs have not changed.
-- Mac host: `make -C dm/host`. The three missing generated files (`dm_vault_tab.h`, `dm_hud_exp.h`, `dm_bright_levels.inc`) are generated automatically according to `DM_ROMFS_SRC`.
-- iOS unit tests: `make -C dm/ios/tests test`. The missing skill index is generated automatically.
+- Build the Android package: `cd dm/android && ./build.sh`. It automatically runs `../tools/gen_assets.py` and the host table header generation at the start; there is no need to run them separately.
+- Generate assets only: `python3 dm/tools/gen_assets.py [<Update/RomFS>]`. Nothing is regenerated if the inputs have not changed.
+- Host: `make -C dm/host`. The three missing generated files (`dm_vault_tab.h`, `dm_hud_exp.h`, `dm_bright_levels.inc`) are generated automatically according to `DM_ROMFS_SRC`.
+- Android unit tests: `make -C dm/android/tests run`. The missing skill index is generated automatically.
 
-When game files are missing, a one-sentence message says directly which directory to put them in. These commands call `python3` and must be run inside the Python environment created by `setup.sh` (Pillow, numpy and the rest are installed there; for versions see [../docs/DEPENDENCIES.md](../docs/DEPENDENCIES.md)): run `source ~/dm-work/build/cache/dm/venv/bin/activate` first (if you set `DM_ROOT`, use it in place of `~/dm-work`).
+When game files are missing, a one-sentence message says directly which directory to put them in. These commands call `python3` and must be run inside a Python environment with Pillow and numpy installed (for versions see [../docs/DEPENDENCIES.md](../docs/DEPENDENCIES.md)): run `source ~/dm-work/build/cache/dm/venv/bin/activate` first (if you set `DM_ROOT`, use it in place of `~/dm-work`).
 
 **What is produced**
 
-| Output | Location (not in git) | Generation script (under `dm/ios/tools/`) |
+| Output | Location (not in git) | Generation script |
 |---|---|---|
-| Widened stash background, Chronicle page cover | `dm/ios/Gen/assets/NativeHUD/widestash/` | `gen_widestash_art.py`, `gen_vault_cover.py` |
-| Pouch frame | `dm/ios/Gen/assets/NativeHUD/pouch/` | `gen_pouch_art.py` |
-| Right-hand panel of character select | `dm/ios/Gen/assets/NativeHUD/touch/` | `gen_fe_rightpanel.py` |
-| Minimap goal marker | `dm/ios/Gen/assets/NativeHUD/mapgoal/` | `gen_map_goal_art.py` |
-| Bottom UI (background and layout) | `dm/ios/Gen/assets/NativeHUD/v4/` | `gen_hud_v4.py` (geometry in `hud_v4_design.py`; layout = original layout + `touchrectv1_patch.json`) |
-| Skill atlas, skill index | `dm/ios/Sources/TouchArt/dm_native_*.png`, `dm/ios/Sources/dm_touch_native_art.c` | `native_art/generate.py` (checks the originals against `dm/ios/Sources/TouchArt/native_art_manifest.json`) |
-| Chronicle vault table, experience table | `dm/host/dm_vault_tab.h`, `dm/host/dm_hud_exp.h` | `gen_vault_table.py`, `gen_hud_exp.py` (called by `dm/host/Makefile`) |
+| Widened stash background, Chronicle page cover | `dm/android/assets/NativeHUD/widestash/` | `gen_widestash_art.py`, `gen_vault_cover.py` |
+| Pouch frame | `dm/android/assets/NativeHUD/pouch/` | `gen_pouch_art.py` |
+| Right-hand panel of character select | `dm/android/assets/NativeHUD/touch/` | `gen_fe_rightpanel.py` |
+| Minimap goal marker | `dm/android/assets/NativeHUD/mapgoal/` | `gen_map_goal_art.py` |
+| Bottom UI (background and layout) | `dm/android/assets/NativeHUD/v4/` | `gen_hud_v4.py` (geometry in `hud_v4_design.py`; layout = original layout + `dm/shared/overlay/touchrectv1_patch.json`) |
+| Skill atlas, skill index | `dm/android/src/main/assets/TouchArt/dm_native_*.png`, `dm/android/src/main/java/dm_touch_native_art.c` | `dm/tools/native_art/generate.py` (checks the originals against `dm/shared/native_art/native_art_manifest.json`) |
+| Chronicle vault table, experience table | `dm/host/dm_vault_tab.h`, `dm/host/dm_hud_exp.h` | `dm/tools/gen_vault_table.py`, `dm/tools/gen_hud_exp.py` (called by `dm/host/Makefile`) |
 | Level day/night table (used by 3D picture brightening) | `dm/host/dm_bright_levels.inc` | `dm/tools/gen_bright_levels.py` (also called by `dm/host/Makefile`) |
 
-The original game text used by item annotations is read from the game's string tables at build time; the repository stores none of it. The old-translation table and the one-line-comment table are not shipped with the repository; you can supply your own, in the format described under `dm/ios/tools/annot/`. Without them these two steps are skipped automatically and the rest of the annotations work as usual.
-
-`dm/ios/tools/check_hud_gen.sh` checks that these generated files have not been added back to the repository.
+The original game text used by item annotations is read from the game's string tables at build time; the repository stores none of it. The old-translation table and the one-line-comment table are not shipped with the repository; you can supply your own, in the format described under `dm/tools/annot/`. Without them these two steps are skipped automatically and the rest of the annotations work as usual.

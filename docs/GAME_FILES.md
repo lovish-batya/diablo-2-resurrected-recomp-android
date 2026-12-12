@@ -1,6 +1,6 @@
 # Getting your game files
 
-**You must own the game.** This project only lets you run the Nintendo Switch release of Diablo II: Resurrected, which you have already bought, on your own iPhone or iPad. This repository does not contain any game files and never will. Do not ask others for game files or share them, and do not post game files or download links in issues or pull requests.
+**You must own the game.** This project only lets you run the Nintendo Switch release of Diablo II: Resurrected, which you have already bought, on your own Android phone. This repository does not contain any game files and never will. Do not ask others for game files or share them, and do not post game files or download links in issues or pull requests.
 
 中文：[GAME_FILES.zh-CN.md](GAME_FILES.zh-CN.md)
 
@@ -55,7 +55,7 @@ Into the workspace (default `~/dm-work`; set `DM_ROOT` to use another location):
 ~/dm-work/data/switch/3.3.94012/Update/RomFS/data/*.data
 ```
 
-Then run `./setup.sh check`: it reports what it found, what is missing and which command to run next, verifies that the three program files are from 1.0.34.0 or 1.0.35.0, and changes nothing. The two steps above can also be combined: run `./setup.sh <your game package> <your prod.keys>` in the repository root, and it extracts the game files and then goes straight on to prepare the workspace.
+Put these files in place. If your game files are a whole package (`.xci` or `.nsp`), you can use the extraction tool to unpack them; for details see the [GAME_FILES.md](GAME_FILES.md) section "If you already have a game package: one command".
 
 ## The "game resource folder" that goes on the phone
 
@@ -71,10 +71,8 @@ After the app is installed, the first launch says "No game resources yet". What 
 17-00000001.data  17-00000002.data
 ```
 
-Put these 18 files into one folder (any name; extra levels of nesting are fine) and copy it into the app's own folder: on the phone, Files app > On My iPhone > the app's name; or connect the phone to a Mac, select it in Finder > Files, and drag the folder onto the app. Then go back to the app and tap Retry. An incomplete copy is not a problem: the screen lists how many are there and which are missing; add them and tap Retry again.
-
-If you build with Xcode and the phone is connected, the "Locating the game assets" section of `dm/ios/README.md` has one command that pushes them for you.
+Put these 18 files into one folder (any name; extra levels of nesting are fine) and copy it to your phone via USB. Use the instructions in [ANDROID.md](ANDROID.md) to place the files in the correct location. Then go back to the app and tap Retry. An incomplete copy is not a problem: the screen lists how many are there and which are missing; add them and tap Retry again.
 
 ## Why the Switch release and not the PC release
 
-iPhone and Switch use the same kind of processor. Almost all of the Switch release's program can run on an iPhone without changing a single byte, which is what makes smooth play possible; the PC release is built for a different kind of processor and cannot do that. The game data is not interchangeable either: textures, interface art and audio use different formats in the two releases.
+Android phones and the Switch both use ARM64 processors. The Switch release's program can run on Android without changing a single byte, which is what makes smooth play possible; the PC release is built for a different kind of processor and cannot do that. The game data is not interchangeable either: textures, interface art and audio use different formats in the two releases.

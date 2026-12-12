@@ -15,25 +15,21 @@ These only read source files; `python3` is enough.
 | Command | What it checks |
 |---|---|
 | `python3 dm/i18n/scan_literals.py` | The literal gate: whether any Chinese text the player can see bypasses the Chinese-English string table; see [dm/i18n/README.md](dm/i18n/README.md) |
-| `python3 dm/ios/tools/dm_i18n.py --check` | Whether every row of the string table `dm/i18n/ui_text.tsv` follows the rules, and whether the checked-in `dm/host/dm_i18n_tab.h` was generated from the current table |
+| `python3 dm/i18n/dm_i18n.py --check` | Whether every row of the string table `dm/i18n/ui_text.tsv` follows the rules, and whether the checked-in `dm/host/dm_i18n_tab.h` was generated from the current table |
 
 ### Game files and a prepared workspace needed
 
-Prerequisite: your own game files are in place, `./setup.sh` has finished (it creates the Python environment, produces the rewrite output and translates the shaders), and you have entered that Python environment: `source ~/dm-work/build/cache/dm/venv/bin/activate` (if you set `DM_ROOT`, use it in place of `~/dm-work`). Use `./setup.sh check` to see what is missing.
+Prerequisite: your own game files are in place, and you have set up the Python environment: `source ~/dm-work/build/cache/dm/venv/bin/activate` (if you set `DM_ROOT`, use it in place of `~/dm-work`).
 
 | Command | What it checks | Extra prerequisites |
 |---|---|---|
 | `make -C dm/host/tests run` | Host unit tests. Also runs the two text checks above and two source-only scans: no writes to the original game's UI widgets (`native_write_scan.py`), and the registration of touch / controller mode behavior (`mode_scan.py`) | Some tests read the game's program files and resource directory directly |
-| `make -C dm/gfx/tests run` | Graphics-layer unit tests, run for real on this machine's Metal | Some tests read the shader cache translated by `./setup.sh` |
-| `make -C dm/ios/tests test` | Unit tests of the iOS shell: touch handling, skill binding parsing and so on. No device, and the app is not launched | The skill index is not in the repository; when missing it is generated from the game files |
 | `dm/verify/regress.sh` | Rewrite-equivalence regression: whether the rewriter's output is structurally correct, whether every rewritten site behaves like the original instruction, and whether the host gates work. Last line `REGRESS OK` or `REGRESS FAIL` | `llvm-objdump` and `llvm-objcopy`; point `LLVM_BIN` at their directory |
-| `cd dm/ios && ./run.sh build` | Whether the iOS package builds (build only, no device involved) | Xcode, and the signing configuration in `dm/ios/local.env` |
-| `dm/ios/tools/smoke_mac.sh 1` | Smoke test: actually launches the iOS package on the Mac, loads a save and enters the game, with audio playing and no line marked 【红】 (red) in the log. Last line `SMOKE-MAC OK` or `SMOKE-MAC RED` | Run `dm/ios/tools/make_fixture.sh` once first to create the smoke save |
-| `dm/ios/tools/check_hud_gen.sh` | Whether anything generated from game files has been added to git; when this machine has game files it also generates the bottom UI once for real | Run inside the git repository |
+| `dm/android/tests` | Android unit tests for touch handling and other Android-specific logic | Requires a build environment as described in [dm/android/README.md](dm/android/README.md) |
 
 If you changed the rewriter `dm/tools/patch_nso.py`, use `dm/verify/regress.sh --fresh`: it first regenerates the output with the rewriter in your working tree and then verifies that.
 
-Criteria, output locations and environment variables for each of these are in [dm/verify/README.md](dm/verify/README.md) and [dm/ios/README.md](dm/ios/README.md).
+Criteria, output locations and environment variables for each of these are in [dm/verify/README.md](dm/verify/README.md).
 
 ### The part you cannot run
 
@@ -52,14 +48,9 @@ The following are generated at build time and are already listed in the `.gitign
 | Path | What it is |
 |---|---|
 | `dm/host/dm_vault_tab.h`, `dm/host/dm_hud_exp.h`, `dm/host/dm_bright_levels.inc` | Headers generated from the game's data tables (by `dm/host/Makefile` at build time) |
-| `dm/ios/Gen/` | Generated parts of the iOS package: UI images made from the game files, the embedded game program, the overlay |
-| `dm/ios/Sources/TouchArt/dm_native_*.png`, `dm/ios/Sources/dm_touch_native_art.c` | The skill atlas and skill index |
-| `dm/ios/DmIOS.xcodeproj/`, `dm/ios/Sources/Info.plist`, `dm/ios/Sources/DmIOS.entitlements`, and `Info.plist` and `RomfsDownloader.entitlements` under `dm/ios/RomfsDownloader/` | The project and configuration generated from `dm/ios/project.yml` |
-| `dm/ios/local.env` | Your own signing configuration |
 | `dm/host/dmhost`, `*.dSYM/`, `*.bin`, `*.pkl`, `__pycache__/`, the test programs built under each `tests/` | Build output and intermediate files |
-| `.iosdd/`, `.iosdd_mac/`, `.iosdd_*/` | Xcode derived-data directories |
 
-Three more files are in the repository but get rewritten by `./setup.sh` to match the tools on your machine: `dm/gfx/tools/dmsh_chain.lock`, `dm/gfx/nvn/dmsh_chain.h` and `dm/gfx/nvn/c1_full.tsv`. That is expected; do not commit those changes.
+Three more files in the repository may change with your local tool setup: `dm/gfx/tools/dmsh_chain.lock`, `dm/gfx/nvn/dmsh_chain.h` and `dm/gfx/nvn/c1_full.tsv`. Do not commit those changes.
 
 Everything under the workspace `$DM_ROOT` (default `~/dm-work`) — game files, rewrite output, caches, run logs — lives outside the repository and never enters it.
 
@@ -93,7 +84,7 @@ Documentation is bilingual too, with matching content: `README.md` is English, `
 Any text of ours that the player can see is registered in `dm/i18n/ui_text.tsv` (key / Chinese / English / where used); code refers to the key, never to a literal. After changing the table, regenerate and commit `dm/host/dm_i18n_tab.h`:
 
 ```
-python3 dm/ios/tools/dm_i18n.py --header > dm/host/dm_i18n_tab.h
+python3 dm/i18n/dm_i18n.py --header > dm/host/dm_i18n_tab.h
 ```
 
 The literal gate `python3 dm/i18n/scan_literals.py` stops Chinese literals that are not in the table. It only recognizes literals containing Chinese, so it cannot catch hard-coded English; that belongs in the table all the same. Chinese that only goes to logs and never reaches the screen does not need an entry. The table's rules, the full steps for adding a string, and how to write a whitelist row are in [dm/i18n/README.md](dm/i18n/README.md).
@@ -111,9 +102,8 @@ A template lists these items when you open a pull request.
 
 Use the issue template. What to attach:
 
-- Which step fails: preparing game files, `./setup.sh`, `./run.sh build`, the no-Xcode tool, installing, launching, or in game.
-- Your setup: computer and OS, Xcode version, phone model and iOS version, the kind of signing (paid account / free account / sideloading tool), and the commit of this repository.
-- The full output of `./setup.sh check`.
+- Which step fails: preparing game files, `python3 dm/tools/d2rm_android.py`, installing, launching, or in game.
+- Your setup: computer and OS, Android phone model and version, and the commit of this repository.
 - What happened: the exact error text, what the screen showed, and steps to reproduce.
 - The log: in game, pause menu → share diagnostic log. Look it over before posting and remove anything you do not want public (device name, user names in file paths).
 

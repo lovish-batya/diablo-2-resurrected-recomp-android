@@ -14,21 +14,15 @@ about: 构建不过、装不上、进不了游戏、游戏里的毛病 / Build f
 -->
 
 **哪一步出的问题 / Which step fails**
-<!-- 准备游戏文件 / ./setup.sh / ./run.sh build / 不用 Xcode 的工具 / 装机 / 启动 / 游戏里 -->
-<!-- preparing game files / ./setup.sh / ./run.sh build / the no-Xcode tool / installing / launching / in game -->
-
-**用什么出的包 / How the package was made**
-<!-- S2Arm 一键出包（写 S2Arm 版本号）/ 从源码 Xcode 构建 / 壳 + 做包工具 / 安卓导入包 / 鸿蒙运行包 -->
-<!-- S2Arm one-click (with the S2Arm version) / Xcode build from source / shell + packing tool / Android import pack / HarmonyOS run pack -->
+<!-- 准备游戏文件 / 安卓导入包 / 装机 / 启动 / 游戏里 -->
+<!-- preparing game files / Android import pack / installing / launching / in game -->
 
 **你的环境 / Your setup**
 - 电脑与系统 / Computer and OS:
-- Xcode 版本（如果用了）/ Xcode version (if used):
-- 手机型号与系统版本 / Phone model and iOS version:
-- 签名用的账号类型：付费 / 免费 / 自签工具 / Signing: paid account / free account / sideloading tool:
+- 手机型号与系统版本 / Phone model and Android version:
 - 仓库的提交号 / Commit of this repository:
 
-**`./setup.sh check` 的输出 / Output of `./setup.sh check`**
+**Setup and environment / 环境与文件**
 ```
 （贴在这里 / paste here）
 ```

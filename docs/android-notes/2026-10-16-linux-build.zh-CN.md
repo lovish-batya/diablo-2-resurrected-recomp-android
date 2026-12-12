@@ -59,7 +59,7 @@ Redmi K50 Ultra，骁龙 8+ Gen 1、Adreno 730，HyperOS 3 / Android 15（API 35
 | 步骤 | 结果 |
 |---|---|
 | `adb install`（首次安装） | 成功。清单里的 `android.hardware.vulkan.version` 1.3 并不阻止往这台 Vulkan 1.1 设备侧载 |
-| 所有文件访问 | `appops set --uid com.xiaoboluo.d2r MANAGE_EXTERNAL_STORAGE allow` |
+| 所有文件访问 | `appops set --uid com.lovish.d2rmobile MANAGE_EXTERNAL_STORAGE allow` |
 | 游戏文件 | 上游剔零包（18 个档案、4 个 `.holes`、`build.config`）推到 `Download/data`，用时 2 分钟 |
 | 模块 | r44 安卓 `out/`（24 个文件，79 MB）用 `run-as` 拷入 `files/dm/out/` |
 | 无着色器启动 | 链接 23 个文件，停在 `boot: no shader bundles`（报错界面，符合设计） |
