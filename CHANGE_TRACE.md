@@ -802,3 +802,17 @@
   fingerprint and showed Select Hero Class. The staged inputs in
   `Download/d2rtest` were deleted afterwards and the stay-awake setting restored.
   The play-through (world, saves) is left to the user.
+- Published 0.2.0: added `NOTICE` (third-party components bundled in the APK, with
+  versions, licences and sources) and an "About this fork" section at the top of
+  the three READMEs (based on release 2.3.8 of jhaizhou-ops/d2r-mobile, what
+  changed, a short how-to, tested-on status; the setup-screen screenshot is not
+  included yet because the earlier temporary screenshots were deleted and the
+  phone was unplugged). Pushed `main` (fast-forward from `d39440a` to the
+  Notice/README commit), created the annotated tag `v0.2.0` and the GitHub
+  release `v0.2.0` with `D2RMobile-0.2.0.apk` (40,906,138 bytes, SHA-256
+  `07fa24f1...0544`, GitHub's stored digest matches) and a `.sha256` file, notes
+  listing the known limits. The repository's About text and topics were updated.
+  The repository is private, so the release is visible only to its owner until
+  the visibility is changed. The APK was built from the working tree whose `dm/`
+  content equals commit `add78a8`; a build from a clean clone of the tag has not
+  been done.
