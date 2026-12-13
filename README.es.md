@@ -1,5 +1,22 @@
 # D2R Mobile
 
+> **Acerca de esta rama.** Este repositorio es una continuación independiente, solo para Android, de la rama de Android de [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **basada en la versión 2.3.8 de ese proyecto**. El motor del juego, la capa de gráficos NVN-a-Vulkan, los controles táctiles y casi todo el trabajo de jugabilidad pertenecen a los autores de la rama original y sus colaboradores (consulta [Agradecimientos](#agradecimientos)); esta rama mantiene ese trabajo bajo la misma licencia MIT y toma su propio camino en el empaquetamiento. Las versiones se reinician en **0.1.0** aquí; la actual es **0.2.0**.
+>
+> **Lo que esta rama cambia**
+>
+> - **El juego se prepara en el teléfono.** Ya no necesitas una computadora, Python, .NET, adb o un instalador USB. La aplicación te pide tu propio `prod.keys` y la carpeta con tus archivos `.nsp` base y actualización, luego extrae, convierte e instala el juego por sí sola, en aproximadamente 15–20 minutos en un Retroid Pocket Flip 2.
+> - **Seguro por diseño.** Tus claves y paquetes solo se leen; la copia de trabajo de las claves se borra cuando finaliza el trabajo, y una ejecución cancelada o interrumpida no deja nada (una instalación de nueva generación con recuperación de fallos). Después puedes eliminar las claves y paquetes del teléfono. Desinstalar la aplicación elimina todo lo que creó.
+> - **Solo Android.** Los puertos de iOS, tvOS, macOS y HarmonyOS, sus herramientas y los antiguos instaladores de escritorio se eliminaron para mantener el árbol pequeño y enfocado.
+> - **Nueva ID de aplicación, paquete, icono y pantalla de configuración.** `com.lovish.d2rmobile`, por lo que se instala junto a la aplicación de la rama original y no comparte sus datos.
+>
+> **Cómo usarlo** (la guía completa está en [docs/ANDROID.md](docs/ANDROID.md))
+>
+> 1. Copia tu propio `prod.keys` y los archivos `.nsp` base y actualización del juego de Switch (con Reign of the Warlock, versión 1.0.34.0 o 1.0.35.0) al teléfono, junto con aproximadamente 28 GB de espacio libre mientras funciona (aproximadamente 6,3 GB permanecen en uso después).
+> 2. Instala el APK, ábrelo, toca **Select prod.keys** y **Select game folder**, luego **Prepare the game**. Mantén el teléfono cargado; una notificación muestra el progreso y tiene un botón Cancelar.
+> 3. Cuando diga *The game is ready.*, toca **Start game**. Los lanzamientos posteriores van directamente al juego.
+>
+> **Estado.** La versión 0.2.0 se ha probado en un dispositivo (Retroid Pocket Flip 2, Android 13). No se ha probado en Android 15/16 (donde el sistema limita cuánto tiempo puede ejecutarse un servicio de sincronización de datos, lo que podría detener una preparación muy lenta) ni en dispositivos de página de 16 KiB. Los APK de lanzamiento se firman con la clave propia de esta rama, por lo que no pueden actualizar la aplicación de la rama original o una compilación de depuración (desinstala primero; los guardados están en el almacenamiento de la aplicación). Las capturas de pantalla más abajo son de la rama original. Los componentes de terceros se enumeran en [NOTICE](NOTICE).
+
 **Una capa de compatibilidad de código abierto para Android que ejecuta Diablo II: Resurrected con la expansión Reign of the Warlock.** El mismo programa del juego se ejecuta de forma nativa en teléfonos Android ARM64, con los gráficos reimplementados sobre Vulkan; en un teléfono con Snapdragon 8+ Gen 1, el campamento y los combates de la Guarida del Mal y del Nivel de las Vacas van a una mediana de 60 fps. Esta es una versión móvil pulida para jugar a diario, desde tu primer personaje hasta el contenido de fin de juego.
 
 Plataformas: Teléfonos Android (ARM64, Android 12 o posterior, Vulkan 1.1) · Versión del juego: edición de Switch con Reign of the Warlock, 1.0.34.0 (corresponde a la versión de PC 3.3.94012) · Español / English / 中文 / Русский / 한국어 · Licencia: MIT · **Aporta tus propios archivos del juego**

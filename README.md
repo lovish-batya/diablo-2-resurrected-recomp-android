@@ -1,5 +1,22 @@
 # D2R Mobile
 
+> **About this fork.** This repository is an independent, Android-only continuation of the Android line of [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **based on that project's 2.3.8 release**. The game engine, the NVN-to-Vulkan graphics layer, the touch controls and nearly all of the gameplay work are the upstream authors' and their contributors' (see [Acknowledgements](#acknowledgements)); this fork keeps that work under the same MIT licence and goes its own way on packaging. Versions restart at **0.1.0** here; the current one is **0.2.0**.
+>
+> **What this fork changes**
+>
+> - **The game is prepared on the phone.** You no longer need a computer, Python, .NET, adb or a USB installer. The app asks for your own `prod.keys` and the folder with your base and update `.nsp` files, then extracts, converts and installs the game by itself, in about 15–20 minutes on a Retroid Pocket Flip 2.
+> - **Safe by design.** Your keys and packages are only read; the working copy of the keys is wiped when the job ends, and a cancelled or interrupted run leaves nothing behind (a whole-generation install with crash recovery). You can delete the keys and packages from the phone afterwards. Uninstalling the app removes everything it created.
+> - **Android only.** The iOS, tvOS, macOS and HarmonyOS ports, their tooling and the old desktop installers were removed to keep the tree small and focused.
+> - **New application id, package, icon and setup screen.** `com.lovish.d2rmobile`, so it installs beside the upstream app and does not share its data.
+>
+> **How to use it** (the full guide is [docs/ANDROID.md](docs/ANDROID.md))
+>
+> 1. Copy your own `prod.keys` and the base and update `.nsp` files of the Switch game (with Reign of the Warlock, version 1.0.34.0 or 1.0.35.0) to the phone, together with about 28 GB of free space while it works (about 6.3 GB stay used afterwards).
+> 2. Install the APK, open it, tap **Select prod.keys** and **Select game folder**, then **Prepare the game**. Keep the phone charged; a notification shows progress and has a Cancel button.
+> 3. When it says *The game is ready.*, tap **Start game**. Later launches go straight into the game.
+>
+> **Status.** 0.2.0 is tested on one device (Retroid Pocket Flip 2, Android 13). It has not been tried on Android 15/16 (where the system limits how long a data-sync service may run, which could stop a very slow preparation) or on 16 KiB-page devices. Release APKs are signed with this fork's own key, so they cannot update the upstream app or a debug build (uninstall first; saves are in the app's storage). The screenshots further down are upstream's. Third-party components are listed in [NOTICE](NOTICE).
+
 **An open-source compatibility layer for Diablo II: Resurrected with the Reign of the Warlock expansion, for Android phones (ARM64) only.** The same game program executes natively on ARM64 Android phones, with the graphics reimplemented on Vulkan. On a Snapdragon 8+ Gen 1 phone the camp and the Den of Evil and Cow Level fights all run at a median 60 fps. This is a mobile version polished for daily play, from your first character all the way through the endgame.
 
 This is not a tech demo that "sort of runs". It is a mobile version polished for daily play, from your first character all the way through the endgame.

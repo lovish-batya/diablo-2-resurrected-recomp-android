@@ -1,0 +1,64 @@
+NOTICE: third-party software in the D2R Mobile (Android) APK
+==============================================================
+
+D2R Mobile is MIT-licensed (see LICENSE). The project is based on the Android line of
+https://github.com/jhaizhou-ops/d2r-mobile (release 2.3.8 of that repository) and on the work of its
+contributors, see README.md ("Acknowledgements").
+
+The APK contains no game content. It does bundle the third-party programs and libraries below, which
+prepare the game on the phone and run it. Each keeps its own licence; the names and versions are what the
+0.2.0 build contains. The full licence texts are in the upstream projects (links below) and, for code that
+is vendored in this repository, in the licence file next to that code (see dm/third_party/README.md).
+No component below is modified by this project unless stated.
+
+Runtime and tools packaged in the APK (dm/android/device/)
+-----------------------------------------------------------
+
+| Component | Version | Licence | Source |
+|---|---|---|---|
+| CPython (interpreter, standard library, extension modules incl. SQLite, zlib, bz2, lzma, expat, libffi bindings) | 3.14, Android build | PSF-2.0 (SQLite: public domain) | https://www.python.org/ |
+| NumPy | 2.5.5 | BSD-3-Clause (the wheel also carries 0BSD, MIT, Zlib and CC0-1.0 parts, see its dist-info) | https://numpy.org/ |
+| Pillow | 13.0.0 | MIT-CMU (HPND) | https://python-pillow.github.io/ |
+| FreeType (inside Pillow's text rendering) | 2.15.0 | FreeType Licence (FTL) | https://freetype.org/ |
+| lz4 (Python bindings and bundled LZ4 library) | as built | BSD-3-Clause (bindings), BSD-2-Clause (LZ4) | https://github.com/python-lz4/python-lz4, https://github.com/lz4/lz4 |
+| Capstone (Python bindings and disassembly engine) | 5.x API | BSD-3-Clause | https://www.capstone-engine.org/ |
+| OpenSSL (libcrypto, libssl, used by Python's hashlib/ssl and the shader translator) | 3.5.10 | Apache-2.0 | https://www.openssl.org/ |
+| LLVM libc++ (libc++_shared from the Android NDK) | NDK r29 | Apache-2.0 with LLVM exceptions | https://libcxx.llvm.org/ |
+| hactool (Android build, extracts files from the player's own game packages) | pinned upstream commit | ISC | https://github.com/SciresM/hactool |
+| Ryujinx shader translator (Ryujinx.Graphics.Shader, Ryujinx.Common, Spv.Generator), built as a NativeAOT library; includes the .NET runtime | Ryujinx 1.3.2; .NET 10 | MIT (Ryujinx), MIT (.NET) | https://git.ryujinx.app/ryubing/ryujinx, https://github.com/dotnet/runtime |
+| SPIRV-Tools (spirv-opt and spirv-val command-line programs built from the vendored sources) and SPIR-V headers | vulkan-sdk-1.4.357.0 (v2026.3) | Apache-2.0 | https://github.com/KhronosGroup/SPIRV-Tools |
+| libdeflate | commit 92e6a0d | MIT | https://github.com/ebiggers/libdeflate |
+| bcdec | 0.985 | MIT or Unlicense | https://github.com/iOrange/bcdec |
+
+Code adapted into the engine (source in this repository)
+---------------------------------------------------------
+
+| Component | Where | Licence |
+|---|---|---|
+| deko3d texture layout algorithm (fincs / devkitPro) | dm/gfx/nvn/nvn_tex.c, licence: dm/gfx/nvn/DEKO3D-LICENSE | zlib |
+| nvn.h declarations (h1k421) | dm/gfx/nvn/include/nvn.h | MIT |
+| NVN-to-Vulkan replay engine (@biglawine) and the Android app, host and touch layer (@yyan160) | dm/gfx/vulkan, dm/android | MIT, as the project |
+| NVIDIA FLIP (verification only, not in the APK) | dm/third_party/flip | BSD-3-Clause |
+
+Launcher icon and setup-screen background
+------------------------------------------
+
+The launcher icon (dm/android/assets/AppIcon1024.png) and the setup-screen background
+(dm/android/app/src/main/res/drawable-nodpi/setup_background.jpg) are original AI-generated artwork made for
+this project. They contain no text and no third-party artwork, and are covered by the project's MIT licence.
+
+Trademarks and game content
+----------------------------
+
+Diablo and Diablo II: Resurrected are trademarks of Blizzard Entertainment, Inc. This is an independent,
+non-commercial project; it is not affiliated with, endorsed by or sponsored by Blizzard Entertainment or
+Nintendo. The APK contains no game programs, art, text, data tables or shaders; they are produced on the
+player's phone from the player's own, legally owned game files and keys, which are only read and never
+modified or uploaded.
+
+Source offers
+-------------
+
+Everything above is under permissive terms (where a component is dual-licensed, such as FreeType and zstd,
+the permissive option applies); no GPL or LGPL code is used. The corresponding source of this project is
+the repository this NOTICE ships in; for the third-party components, use the links above.
