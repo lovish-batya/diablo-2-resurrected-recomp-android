@@ -14,7 +14,7 @@ Tap the Prepare button. The app will then run a foreground service with a progre
 
 The app only *reads* your keys and packages, never modifies them. After the setup, the key copy on the phone is wiped. You can delete the keys and packages from your phone afterwards to free up space.
 
-APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). Since this fork has no published release yet, they are tested and development builds only.
+APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). The [v0.2.0 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.2.0) includes a signed APK. Locally built APKs are development builds; they use a different signing key and cannot update the released app.
 
 **Where it stands:**
 
