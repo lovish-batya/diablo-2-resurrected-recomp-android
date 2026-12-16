@@ -1,48 +1,54 @@
-# Playing on an Android phone
-
-The Android version works like the iOS shell: the app is an **APK that contains no game content**, and it prepares the game on the phone from your own files. No adb, no Android Studio. For developers, an older computer-side import-pack route is still available (see below).
+# Playing D2R Mobile on Android
 
 中文：[ANDROID.zh-CN.md](ANDROID.zh-CN.md)
 
-## Set up on the phone
+[D2R Mobile 0.3.0](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0) is the current release. Its APK contains no game content: the app prepares the game on your device from your own files. The normal setup does not require a computer, adb or Android Studio.
 
-Install the APK, open it, and the setup screen will ask you to pick:
-- your `prod.keys` file from your phone's storage
-- the folder containing your base and update `.nsp` files
+## Requirements
 
-Tap the Prepare button. The app runs a foreground service with a progress notification to extract and convert your game files locally. The free-space estimate is twice the selected package sizes plus 9 GiB and 64 MiB; actual needs can vary. You can cancel from the notification. Once setup finishes, the next time you open the app it goes straight into the game.
+- An ARM64 device with Android 12 (API 31) or later and Vulkan 1.1.
+- Your own Switch `prod.keys` and base game and update `.nsp` files. The supported game is Diablo II: Resurrected with Reign of the Warlock, Switch version 1.0.34.0 or 1.0.35.0. See [GAME_FILES.md](GAME_FILES.md).
+- Free space in addition to the files and any existing prepared game. The preparation estimate is **twice the selected package sizes plus 9 GiB and 64 MiB**; actual needs can be higher. A previous prepared generation may also remain on the device.
 
-After an update, incompatible prepared data may require selecting your original files and preparing again. The recovery flow retains existing data if preparation is cancelled or fails; do not uninstall the app to bypass recovery.
+The 0.3.0 upgrade, re-preparation, startup and selected touch/gamepad settings were checked on one Retroid Pocket Flip 2 with Android 13. This is not a general compatibility or performance guarantee. Android 15/16 and 16 KiB-page devices have not been tested with this release.
 
-The app only *reads* your keys and packages, never modifies them. After the setup, the key copy on the phone is wiped. You can delete the keys and packages from your phone afterwards to free up space.
+## Set up on the device
 
-APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). The [releases](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases) include signed APKs. Locally built APKs are development builds; they use a different signing key and cannot update the released app.
+1. Download `D2RMobile-android.apk` from the [0.3.0 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0) and install it. Allow installation from your chosen source if Android asks.
+2. Open the app and choose **Select prod.keys**, then **Select game folder**. Select the folder containing your base and update packages using Android's file picker.
+3. Check the detected package selection and the displayed storage estimate, then choose **Prepare the game**. The app extracts and converts the files locally; the screen estimates 15–20 minutes, but time varies by device. Keep the device charged.
+4. Follow the progress on the screen or notification. You can cancel there; once preparation completes, choose **Start game**.
 
-**Where it stands:**
+The app reads your selected inputs without modifying them. It attempts to delete its temporary private key copy after success, failure or cancellation, and retries cleanup after an interrupted process; flash storage deletion is not guaranteed secure. Keep your original keys and packages safe: you may need them for a later re-preparation. Do not share game files or keys.
 
-| Step | Status |
-|---|---|
-| Making the import pack on a computer | Works on a Mac: about 5 minutes from scratch (on an Apple silicon Mac; translating the shaders is more than half of it), an import pack of about 670 MB. Not yet tried on Windows / Linux; please open an Issue and tell us how it goes |
-| Shaders in the import pack | The 6,927 game shader bundles are byte-for-byte identical to the set the port's authors tested on their phones |
-| Installing the APK, importing, playing | Works on a vivo X200 Ultra (Android 16): permission, import, character creation, playing, panels, NPC dialogs |
-| Frame rate | Measured by the port's authors: median 60 fps in the camp and in fights on a Redmi K50 Ultra (Snapdragon 8+ Gen 1); playable on a OnePlus 13 |
+## Updates and recovery
+
+Back up saves before updating. An official APK signed with the same key can update the existing app without uninstalling it. A differently signed APK cannot update it; **uninstalling deletes the app's internal saves**.
+
+If existing prepared data is incompatible or incomplete, the app offers **Prepare again**. Select your own keys and packages and check the available space. Cancelling or failing preparation leaves the existing prepared data and saves in place. A successful explicit re-preparation was checked on one device; it is not proof of recovery on every device. Do not uninstall or clear app data to bypass this screen.
+
+## In-game settings and current limitations
+
+The **Custom** section has Graphics, Gameplay, Interface & Controls and General categories with choice pages for touch and gamepad. In 3D mode, **Smoothness first** hides and disables the 3D resolution choice without changing its saved or pending value; **Quality first** reveals it. Apply your changes in the settings menu.
+
+Only the original camera and upscaler are available in the release. Experimental FSR 1 and sharpening controls are hidden, not active. Some long choice labels are truncated; clearer selection highlighting is planned. The visible effect of dynamic resolution still needs reproducible measurement, so no visual or performance benefit is claimed.
 
 ## Older computer-side route for developers
 
-### Phone requirements
+### Legacy phone requirements
 
 - ARM64, Android 12 (API 31) or later, a GPU with Vulkan 1.1
-- About 7 GB free: about 5.6 GB of game resources plus about 0.7 GB of imported content (after the import you can delete the import pack on the phone and get 0.7 GB back)
+- Allow enough space for the game resources, import pack and its internal copy; actual needs vary.
 
 ### What you need
 
 - The files of the game you bought: `ExeFS` and `RomFS` of the Switch version 1.0.34.0 or 1.0.35.0; see [GAME_FILES.md](GAME_FILES.md)
 - The source of this repository **from the same release as the APK** (the App checks and tells you if they differ)
 - Python 3.9 or later with these packages: `python3 -m pip install pillow numpy lz4 capstone` (`unicorn` from DEPENDENCIES.md is only for developers' checks of rewritten code; making the pack doesn't use it)
-- The .NET SDK (to build the shader translation tool): <https://dotnet.microsoft.com/download>. **Not needed on Windows or an Apple silicon Mac** if you also download `D2RMobile-shell-build-input.zip` from the **same** release and pass it with `--shell` (see step 1): the tool then uses the prebuilt translator inside it.
-- `clang`, to build a small texture library the art scripts need (on Windows: LLVM plus Visual Studio's C++ tools). **Also not needed with `--shell`** on Windows or an Apple silicon Mac: the tool uses the prebuilt library in the zip.
+- The .NET SDK (to build the shader translation tool): <https://dotnet.microsoft.com/download>.
+- `clang`, to build a small texture library the art scripts need (on Windows: LLVM plus Visual Studio's C++ tools).
 - `spirv-opt`, `spirv-val` and `glslc` from the Vulkan SDK: the [LunarG Vulkan SDK](https://vulkan.lunarg.com/) on Windows / Linux, `brew install spirv-tools shaderc` on macOS. `spirv-opt` must be new enough to support `--trim-capabilities` (the tool checks); the copy that ships with the Android NDK is too old, so do not let it come first on `PATH`. `glslc` from the Android NDK works too
-- About 2 GB of disk space: about 0.9 GB of caches and intermediate products (in `DM_ROOT`, default `~/dm-work`) and about 0.7 GB for the import pack
+- Free disk space for caches and intermediate products (in `DM_ROOT`, default `~/dm-work`) and the generated import pack; requirements vary.
 
 Generated UI assets stay under `DM_ROOT/build/cache/dm/android-assets` by
 default. `DM_GEN_ASSETS` and `DM_NATIVE_ART_DIR` can override the asset and
@@ -74,13 +80,13 @@ From the repository root:
 python3 dm/tools/d2rm_android.py <game files directory> <output directory>
 ```
 
-Without the .NET SDK (Windows or an Apple silicon Mac), add the release's shell zip:
+The optional `--shell` route can use a compatible tools ZIP from the same release instead of building some tools:
 
 ```
 python3 dm/tools/d2rm_android.py --shell <path to D2RMobile-shell-build-input.zip> <game files directory> <output directory>
 ```
 
-The tool only takes the prebuilt shader translator and texture library from that zip's `Tools/` folder, so neither the .NET SDK nor clang is needed; the zip must come from the same release as the source (the tool stops if their product codes differ).
+The 0.3.0 release publishes only the APK, **not** `D2RMobile-shell-build-input.zip`. Do not substitute a ZIP from another release. If you have a compatible matching bundle, the tool uses its prebuilt shader translator and texture library where available; otherwise build the required tools.
 
 `--shell` also accepts an Android-only tools bundle with the same asset name.
 Legacy iOS shell ZIPs remain supported. The Android-only format checks its
@@ -121,11 +127,11 @@ fresh checkout if an older Windows working tree still has CRLF in those files.
 The producer refuses to overwrite an existing output. Keep game files, keys,
 saves and signing material out of these inputs and the bundle.
 
-`<game files directory>` is the `Update` directory of the Switch version 3.3.94012 (with `ExeFS` and `RomFS` in it). The tool rewrites the game program for Android, extracts and translates every shader, generates the touch overlay and a few data tables, and writes `<output directory>/android/`:
+`<game files directory>` is the extracted `Update` directory (with `ExeFS` and `RomFS` in it) for a supported game version. See [GAME_FILES.md](GAME_FILES.md); its historical workspace directory name `3.3.94012` is also used for the other supported version. The tool rewrites the game program for Android, translates shaders, generates the touch overlay and tables, and writes `<output directory>/android/`:
 
 ```
 android/out/          the rewritten game program and its tables
-android/shaders/      Vulkan shader bundles (6,931)
+android/shaders/      Vulkan shader bundles
 android/overlay/      touch overlay and UI art
 android/overlay_variants/  the overlay used while "item notes and old names" is on (Custom page, after a restart)
 android/derived.tsv   a few data tables generated from the game files
@@ -134,13 +140,13 @@ android/pack_info.txt which release this import pack is for
 
 Steps already done are skipped on the next run. This folder contains game content; keep it to yourself and do not distribute it.
 
-**Optional: a warm-up seed.** The first time the game reaches a place, the phone builds the GPU pipelines that place needs, and the first fight stutters while it does. A seed (`vk-pipeline-list.seed`, a list of the pipelines other phones have already seen) lets the App build them during start-up instead. If you have one, add it when making the pack:
+**Optional: a warm-up seed.** The phone builds GPU pipelines as needed, which can cause stutters. A seed (`vk-pipeline-list.seed`) can move some pipeline creation to startup. If you have a compatible seed, add it when making the pack:
 
 ```
 python3 dm/tools/d2rm_android.py --warm-seed <seed file> <game files directory> <output directory>
 ```
 
-Keep the seed file outside the repository. It is only read on the App's first launch, so it helps a fresh install; a phone that has already played keeps the list it records itself, even after a new import.
+Keep the seed file outside the repository. It is used when the app has no recorded list of its own; its effect on stutter and startup time has not been measured for this release.
 
 ### Step 2: copy the files to the phone
 
@@ -156,14 +162,14 @@ The 18 archives are listed in [GAME_FILES.md](GAME_FILES.md) in the section The 
 ### Step 3: install the APK and open it
 
 1. Download `D2RMobile-android.apk` from the [release page](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases), copy it to the phone and tap it in the file manager to install. The phone may first ask you to allow "install unknown apps" or show a security check; confirm as it asks.
-2. Open the App. It needs "All files access" to read the game resources in `Download`: tap the screen to open the system setting, turn it on and come back.
-3. The App finds the `android` import pack and imports it into its internal storage with a progress screen (a minute or two the first time; stay on that screen), then starts the game.
+2. Before opening the app, grant it "All files access" in Android's app settings so it can find the legacy pack and resources under `Download`. Without that permission the app may open on-device setup instead.
+3. If there is no on-device generation or private bundle taking precedence, open the app. It finds the `android` import pack and imports it into internal storage with a progress screen, then starts the game. The import time varies.
 
 After the import you can delete the `android` folder on the phone; keep the `data` folder, the game reads its resources from there.
 
-## Moving to a new release
+## Updating a legacy computer-generated pack
 
-Each new release needs both: **download the new APK**, and **redo step 1 with the source of the same release**, copying the new `android` folder over the old one. The new APK installs over the old one and keeps your saves; when opened, the App finds the new import pack and imports it again. The `data` folder stays as it is.
+When the APK and a legacy pack are incompatible, regenerate the complete pack and its variants with the matching release source. Preserve the old inputs and saves before replacing the `android` folder. This is separate from the on-device **Prepare again** flow above.
 
 If the APK and the import pack are from different releases, the App says "This import pack does not match this version of the app"; redo the import pack as it says.
 
@@ -174,28 +180,33 @@ Saves live in the App's internal storage. **Uninstalling the App deletes the sav
 - the phone has an earlier build signed by the port's authors (same package name, different signature)
 - you built the APK yourself from source (signed with the key on your computer)
 
-The other way round holds too: as long as you upgrade with our released APK, your saves stay.
+Official same-signature updates normally retain app data, but keep independent backups; an update or re-preparation is not a substitute for one.
 
 ### Backing up and moving saves
 
-Both work through the game folder `Download/S2X/D2R Mobile/` and take effect when the App starts, so close it fully first (swipe it away from recent apps):
+Both take effect when the app starts, so close it fully first (swipe it away from recent apps). Use the correct folder for your installation:
+
+- **On-device preparation or private bundle:** `Android/data/com.lovish.d2rmobile/files/`.
+- **Legacy shared-folder import:** `Download/S2X/D2R Mobile/`.
+
+Android or a file manager may restrict access to `Android/data`; use a file-transfer method permitted by your device. Verify that the backup is accessible and copy it somewhere outside app-specific storage before uninstalling.
 
 - **Back up:** put an empty file named `export` in the game folder and open the App. Your saves are copied to `save-export/<date-time>/` there, and the `export` file is deleted. Copy that folder somewhere safe.
 - **Restore or move from another phone:** put the saves in a folder named `save-import` in the game folder and open the App. The folder can be one of your `save-export/<date-time>/` folders, renamed, or the saves inside it: one folder per character holding `<name>.d2s` and its companion files. The characters in it are **added**; nothing on the phone is replaced. A character with the same name as one already on the phone is not imported, and the game settings are only imported when the phone has none yet. The shared stash is copied in if the phone has none; if it has one, the two are **merged** in game: the next time you open the stash, the backup's items that the phone's stash does not have are put into your inventory (drag them into the stash; if the inventory fills up, open the stash again later for the rest), and the backup's gold is added to the shared stash. The softcore and hardcore shared stashes are merged separately, each the next time a character of that kind opens the stash. The same backup stash is only merged once, and a backup made on this same phone is not merged back into its stash at all: that would add its gold again and duplicate the items you have taken out of the stash since. Only a stash from another phone is merged. The items stored in the Chronicle live in a file next to the character folders, `<stash name>.swvault`, and it goes along with the shared stash: it is copied in if the phone has none; otherwise it is merged the same way, so the backup's Chronicle items that the phone doesn't have come back to your inventory. If an earlier import lost your Chronicle items, put just that file from your old export (`ModernSharedStashSoftCoreV2.swvault`, or `ModernSharedStashHardCoreV2.swvault` for hardcore) into an empty `save-import` folder and open the App; it is copied in if the phone doesn't have one. Elysium characters stay Elysium: the list of Elysium characters (`sw_elysium.txt`, next to the character folders) is carried over for the characters that are imported, and no other character on the phone changes. Afterwards `save-import` is renamed to `save-import.done-<date-time>` so it is not imported again.
 
-A short message on the screen says what was imported and what was skipped. If no saves are found in `save-import`, nothing changes and the folder is renamed to `save-import.rejected-<date-time>`; a folder with only `Settings/` in it does count (the settings are imported if the phone has none yet). If an import stops halfway, for example because the phone runs out of space, the characters it had already added are removed again, so the saves are exactly as before, and `save-import` keeps its name so the next start tries again. To replace a character you already have with another copy, delete the one on the phone in the game first, then import.
+A short message says what was imported and skipped. If no saves are found, the folder is renamed to `save-import.rejected-<date-time>`; a folder containing only `Settings/` also counts. On failure, rollback is attempted; a partial-import message can report entries that could not be rolled back. Check the message and your independent backup before retrying. To replace an existing character, first back it up separately; same-name characters are skipped, not overwritten.
 
 ## When something goes wrong
 
 | Message | What to do |
 |---|---|
-| Needs "All files access" | Tap the screen, turn it on in Settings, come back to the App |
-| Game resources were not found | The `data` folder is not at `Download/S2X/D2R Mobile/data`, or has no `.data` archives |
-| The .build.config file is missing | Copy `.build.config` from your game files' `RomFS/data` into `data` too |
-| Game content has not been imported yet | The `android` folder is not at `Download/S2X/D2R Mobile/android`, or was not copied completely |
-| This import pack does not match this version of the app | Redo step 1 with the source of the same release as the APK |
-| The import did not finish | Usually not enough free space; free about 1 GB and open the App again |
+| Game preparation needed | Back up saves, choose **Prepare again**, and select your original keys and packages. |
+| Not enough free storage | Check the displayed estimate and free space without deleting your originals or saves; actual needs can be higher. |
+| Selected file size unavailable or changed | Choose accessible local files with readable sizes; select them again if they changed. |
+| Keys or packages cannot be read | Check the selected file and folder permissions and that the owned base and supported update are present. |
+| Legacy import pack or archive does not match | Regenerate the complete matching pack or archive; see the computer-side route above. |
+| Legacy shared-folder route opens setup instead | Confirm the complete pack is in the legacy folder and all-files access was granted in Android's app settings before launch. A prepared generation takes precedence. |
 
-To report a problem from in game, open the pause menu and tap **Share Diagnostics**: the App writes one text file with the phone model, Android version, App version and the game's log of this run and the previous one, and opens Android's share sheet so you can send it or save it. The file holds no saves, account or location. Look it over before you post it.
+To report a problem from in game, use **Share Diagnostics** in the pause menu. Review the generated diagnostic file for private information before sharing it; do not post keys, game files, saves or raw logs publicly.
 
 To build the APK yourself from source, or for the layout of the Android source, see [dm/android/README.md](../dm/android/README.md).
