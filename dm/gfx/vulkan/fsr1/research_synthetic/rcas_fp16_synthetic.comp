@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Official AMD FSR1 two-pixel packed FP16 RCAS; MIT notices retained in headers.
+#define A_GPU 1
+#define A_GLSL 1
+#define A_HALF 1
+#include "../ffx_a.h"
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 0, rgba8) readonly uniform image2D input_scene;
+layout(set = 0, binding = 1, rgba8) writeonly uniform image2D output_scene;
+layout(push_constant) uniform Parameters { uvec4 con; } params;
+AH4 FsrRcasLoadHx2(ASW2 p) {
+    return AH4(imageLoad(input_scene,clamp(ivec2(p),ivec2(0),imageSize(input_scene)-ivec2(1))));
+}
+void FsrRcasInputHx2(inout AH2 r,inout AH2 g,inout AH2 b) {}
+#define FSR_RCAS_HX2 1
+#define FSR_RCAS_PASSTHROUGH_ALPHA 1
+#include "../ffx_fsr1.h"
+void main() {
+    ivec2 size=imageSize(input_scene);
+    if(any(notEqual(size,imageSize(output_scene)))) return;
+    uvec2 p=uvec2(gl_WorkGroupID.x*16u+gl_LocalInvocationID.x,gl_GlobalInvocationID.y);
+    if(any(greaterThanEqual(p,uvec2(size)))) return;
+    AH2 r,g,b,a;
+    FsrRcasHx2(r,g,b,a,p,params.con);
+    imageStore(output_scene,ivec2(p),vec4(float(r.x),float(g.x),float(b.x),float(a.x)));
+    if(p.x+8u<uint(size.x))
+        imageStore(output_scene,ivec2(p+uvec2(8,0)),vec4(float(r.y),float(g.y),float(b.y),float(a.y)));
+}

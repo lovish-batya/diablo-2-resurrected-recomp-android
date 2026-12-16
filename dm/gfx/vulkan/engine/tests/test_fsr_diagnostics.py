@@ -17,12 +17,13 @@ def section(source, start, end):
 
 def check(source):
     diagnostic = section(source, "namespace fsr_probe {\n// Renderer-thread", "// Pipeline memo")
-    producer = section(diagnostic, "void note_fxaa()", "void draw_recorded()")
+    producer = section(diagnostic, "void note_fxaa(", "void draw_recorded()")
     for token in ("state.rt.n!=1", "!target", "state.rt.has_cview[0]",
                   "xbg_fsr_identity_attachment_view(", "unsupported_view",
                   "(state.mask.mask&15)!=15", "Diag::attachment_rejections(",
                   "Diag::ProducerImage", "Diag::ProducerViewImage", "Diag::ProducerViewFormat",
                   "shadow.record(", "im.fmt!=VK_FORMAT_R8G8B8A8_UNORM",
+                  "VK_FORMAT_B10G11R11_UFLOAT_PACK32", "ProducerViewport", "ProducerCoverage",
                   "Diag::ProducerPool", "Diag::ProducerRecord",
                   "producer.record("):
         assert token in producer, token
@@ -78,9 +79,9 @@ class FsrDiagnostics(unittest.TestCase):
         source = SOURCE.read_text()
         self.assertIn("NVN_FORMAT_R11G11B10F = 0x3F", nvn)
         self.assertIn("case 0x3f:return VK_FORMAT_B10G11R11_UFLOAT_PACK32", source)
-        self.assertIn("reject(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM,D::ConsumerFormat", source)
-        shader = (ENGINE.parent / "fsr1/easu.comp").read_text()
-        self.assertIn("binding = 1, rgba8", shader)
+        self.assertIn("reject(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM && !packed_float,D::ConsumerFormat", source)
+        shader = (ENGINE.parent / "fsr1/prototype_float/easu.comp").read_text()
+        self.assertIn("binding = 1, rgba16f", shader)
         self.assertIn("vec4(rgb, 1.0)", shader)
 
     def test_limiter(self):
@@ -224,7 +225,7 @@ int main() {
 
     def test_actual_producer_function(self):
         source = SOURCE.read_text()
-        body = section(source, "void note_fxaa() {", "\nvoid draw_recorded()")
+        body = section(source, "void note_fxaa(bool covered) {", "\nvoid draw_recorded()")
         code = r'''
 #include <cassert>
 #include <cstdint>
@@ -232,10 +233,12 @@ int main() {
 #include <memory>
 #include <string>
 #include "xbg_fsr_candidate.h"
+#include "xbg_fsr_float_candidate.h"
 #include "xbg_fsr_diagnostics.h"
 #include "xbg_fsr_shadow.h"
-struct Shader { std::string key; };
-constexpr unsigned VK_FORMAT_R8G8B8A8_UNORM=37, VK_SAMPLE_COUNT_1_BIT=1;
+struct Shader { std::string key; bool fsr_output_written=true; };
+constexpr unsigned VK_FORMAT_R8G8B8A8_UNORM=37, VK_FORMAT_B10G11R11_UFLOAT_PACK32=122, VK_SAMPLE_COUNT_1_BIT=1;
+constexpr uintptr_t VK_NULL_HANDLE=0;
 struct View {
     int set_levels=1,set_layers=1,set_format=1,set_target=1;
     int base_level=0,nlevels=1,min_layer=0,nlayers=1,format=37,target=1;
@@ -256,6 +259,8 @@ struct Image {
 struct {
     struct { int n=1; Texture *color[8]{}; bool has_cview[8]{}; View cview[8]{}; } rt;
     struct { unsigned mask=15; } mask;
+    struct { float x=0,y=0,width=100,height=100; } viewport;
+    struct { struct { int32_t x=0,y=0; } offset; struct { uint32_t width=100,height=100; } extent; } scissor;
     Shader *shader[5]{};
 } state;
 struct { struct { uint64_t load() const { return 8; } } presents,draws; } stats;
@@ -264,6 +269,7 @@ namespace fsr_probe {
 using Diag=XbgFsrDiagnostics;
 XbgFsrCandidate producer;
 std::weak_ptr<Image> producer_image;
+uintptr_t producer_handle=0;
 XbgFsrShadow<Image> shadow;
 bool requested=true,pool_ok=true;
 int emitted=0; Diag::Reason reason=Diag::Count; uint32_t bits=0;
@@ -286,9 +292,9 @@ int main() {
         state.rt.n=count?1:2; state.rt.color[0]=color?&t:nullptr;
         state.rt.has_cview[0]=view; state.mask.mask=mask?15:7;
         producer.record(99,1,1,4096,4096,1); emitted=0;
-        note_fxaa();
+        note_fxaa(true);
         if(count && color && mask) {
-            assert(emitted==0 && producer.matches(8,9,17,4096,4096,5));
+            assert(emitted==1 && reason==Diag::ProducerCoverage && !producer.serial());
         } else {
             assert(emitted==1 && reason==Diag::ProducerAttachment && !producer.serial());
             assert(bits==Diag::attachment_rejections(state.rt.n,color,view && !color,state.mask.mask));
@@ -298,7 +304,7 @@ int main() {
     state.rt.has_cview[0]=true; state.mask.mask=15;
     auto invalid=[&] {
         emitted=0;producer.record(99,1,1,4096,4096,1);
-        note_fxaa();assert(emitted==1 && reason==Diag::ProducerAttachment && bits==4 && !producer.serial());
+        note_fxaa(true);assert(emitted==1 && reason==Diag::ProducerAttachment && bits==4 && !producer.serial());
     };
     state.rt.cview[0].base_level=1;invalid();state.rt.cview[0].base_level=0;
     state.rt.cview[0].nlevels=2;invalid();state.rt.cview[0].nlevels=1;
@@ -308,31 +314,37 @@ int main() {
     state.rt.cview[0].target=4;invalid();state.rt.cview[0].target=1;
     t.d.levels=2;invalid();t.d.levels=1;
     t.L.layers=2;invalid();t.L.layers=1;
-    // The exact observed float-format identity view stays a fallback, before
-    // it can trigger scoped preflight or dispatch.
+    // Float requires exact coverage and a full active rectangle.
     t.d.format=63;state.rt.cview[0].format=63;im->source.d.format=63;im->fmt=122;
-    note_fxaa();assert(reason==Diag::ProducerViewFormat && !producer.serial());
+    note_fxaa(false);assert(reason==Diag::ProducerCoverage && !producer.serial());
     assert(shadow.serial()==17 && shadow.draw()==9);
     assert(shadow.mismatch(8,9,im.get(),true,4096,4096,5,7)==0);
+    state.viewport.width=99;note_fxaa(true);assert(reason==Diag::ProducerViewport && !producer.serial());
+    state.viewport.width=100;note_fxaa(true);assert(reason==Diag::ProducerCoverage && !producer.serial());
+    assert(shadow.serial()==17);
     t.d.format=37;state.rt.cview[0].format=37;im->fmt=37;
-    note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
+    note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
     im->source.d.format=37;im->source.mem=(void*)uintptr_t(8192);
-    note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
+    note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
     im->source.mem=t.mem;im->source.L.size=4095;
-    note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
-    im->source.L.size=t.L.size;im->layers=2;note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
-    im->layers=1;im->width=99;note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
-    im->width=100;im->samples=2;note_fxaa();assert(reason==Diag::ProducerViewImage && !producer.serial());
-    im->samples=1;note_fxaa();assert(producer.matches(8,9,17,4096,4096,5));
+    note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
+    im->source.L.size=t.L.size;im->layers=2;note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
+    im->layers=1;im->width=99;note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
+    im->width=100;im->samples=2;note_fxaa(true);assert(reason==Diag::ProducerViewImage && !producer.serial());
+    im->samples=1;note_fxaa(true);assert(reason==Diag::ProducerCoverage && !producer.serial());
     state.rt.has_cview[0]=false; state.mask.mask=15;
-    images.clear(); note_fxaa(); assert(reason==Diag::ProducerImage);
-    images.emplace(17,im); pool_ok=false; note_fxaa(); assert(reason==Diag::ProducerPool);
-    pool_ok=true; im->source.mem=nullptr; note_fxaa(); assert(reason==Diag::ProducerRecord);
+    images.clear(); note_fxaa(true); assert(reason==Diag::ProducerImage);
+    images.emplace(17,im); pool_ok=false; note_fxaa(true); assert(reason==Diag::ProducerPool);
+    pool_ok=true; im->source.mem=nullptr; note_fxaa(true); assert(reason==Diag::ProducerCoverage && !producer.serial());
     im->source.mem=(void*)uintptr_t(4096);
-    pool_ok=true; note_fxaa(); assert(producer.serial()==17);
-    requested=false; emitted=0; state.rt.n=2; note_fxaa();
+    pool_ok=true; note_fxaa(false); assert(reason==Diag::ProducerCoverage && !producer.serial());
+    note_fxaa(true); assert(reason==Diag::ProducerCoverage && !producer.serial());
+    fx.fsr_output_written=false;note_fxaa(true);assert(reason==Diag::ProducerCoverage && !producer.serial());
+    fx.fsr_output_written=true;
+    producer.record(17,8,9,4096,4096,5);
+    requested=false; emitted=0; state.rt.n=2; note_fxaa(true);
     assert(!emitted && producer.serial()==17);
-    requested=true; fx.key="other"; note_fxaa();
+    requested=true; fx.key="other"; note_fxaa(true);
     assert(!emitted && producer.serial()==17);
 }
 '''

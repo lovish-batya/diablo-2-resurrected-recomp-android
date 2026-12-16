@@ -1,5 +1,7 @@
 # Over-the-shoulder / first-person camera (experimental)
 
+> Historical design: alternate camera modes are disabled in all builds. The original view is enforced, including for old settings and `DM_CAM`.
+
 中文：[over-the-shoulder-camera.zh-CN.md](over-the-shoulder-camera.zh-CN.md) · Typeset PDF (Chinese): [over-the-shoulder-camera.zh-CN.pdf](over-the-shoulder-camera.zh-CN.pdf)
 
 Turns the isometric top-down game into a shooter-style over-the-shoulder follow camera, inside the graphics translation layer. Off by default. Available on Android (Vulkan backend) only.

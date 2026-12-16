@@ -1,5 +1,7 @@
 # 越肩 / 第一人称镜头（实验）
 
+> 历史设计：所有构建均已禁用备用镜头，旧设置和 `DM_CAM` 也不能覆盖原版视角。
+
 English: [over-the-shoulder-camera.md](over-the-shoulder-camera.md) · 排好版的 PDF：[over-the-shoulder-camera.zh-CN.pdf](over-the-shoulder-camera.zh-CN.pdf)
 
 把等距俯视的游戏，在图形翻译层改成射击游戏那种越肩追随视角。缺省关。仅在安卓（Vulkan 后端）上可用。

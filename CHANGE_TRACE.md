@@ -1,5 +1,26 @@
 # Change trace
 
+## 2026-12-17 — FSR continuation
+
+- The float/RGBA8 testprobe candidate and its synthetic tests are retained for
+  follow-up, not release. It still fails closed on unproven whole-image FXAA
+  input initialization. The installed shadow diagnostic was an older build;
+  its `view-format` rejection is not a test of this candidate.
+- Re-ran the output-proof, producer-guard, preflight, diagnostic, Vulkan mock
+  and synthetic FP16 shader/CPU tests on a macOS host. These do not execute
+  game shaders on a GPU or establish pixel correctness or a performance gain.
+  The mock now locates NDK headers without assuming a macOS host directory;
+  other host operating systems have not been tested.
+- The next evidence requirement and portable host test commands are recorded
+  in `dm/gfx/vulkan/engine/FSR_TESTPROBE.md`. Private game inputs, keys,
+  signing material, captures and raw logs are not part of this source record.
+- Preserved the disconnected synthetic FSR and sharpening trials, sources and
+  sanitized reports in `dm/gfx/vulkan/fsr1/research_synthetic/`. The retained
+  CPU and JavaScript checks passed, six shaders compiled and validated, and
+  the FP32/FP16 Android trial programs cross-compiled. No device execution
+  was performed for this preservation check; historical timing results remain
+  synthetic and are not gameplay performance measurements.
+
 ## 2026-12-17 — device follow-up
 
 - The release owner identifies the tested 0.3.0/code 300 candidate by SHA-256

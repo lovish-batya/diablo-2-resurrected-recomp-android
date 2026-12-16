@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthetic scene sharpening demo</title>
+<style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101927; color: #edf3fa; }
+    body { margin: 0 auto; padding: 20px; max-width: 1050px; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p { line-height: 1.4; color: #bac9d8; margin: 8px 0; }
+    .notice { border-left: 4px solid #ffc766; padding: 8px 12px; background: #292719; color: #ffe4a8; }
+    .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0; }
+    input[type=range] { width: min(320px, 60vw); accent-color: #75c4fb; }
+    output { font-variant-numeric: tabular-nums; min-width: 3ch; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    figure { margin: 0; min-width: 0; }
+    figcaption { margin: 0 0 7px; font-weight: 650; }
+    canvas { display: block; width: 100%; height: auto; border: 1px solid #53677c; background: #101010; }
+    .zoom { margin-top: 20px; }
+    .zoom canvas { image-rendering: pixelated; }
+    .muted { font-size: .88rem; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>Synthetic scene sharpening</h1>
+<p class="notice"><strong>Synthetic only.</strong> Not game integration or proof of a game scene/UI boundary.
+The UI is deliberately drawn after filtering in this demo.</p>
+<p>Both views use the same generated, bilinearly enlarged scene. The right view applies the prototype's
+four-neighbor filter on the CPU; it does not replace an upscaler or run the Vulkan shader.</p>
+<div class="controls">
+    <label for="strength">Sharpening strength</label>
+    <input id="strength" type="range" min="0" max="1" step="0.05" value="0.8">
+    <output id="strengthValue" for="strength">0.80</output>
+    <span class="muted">0 bypasses the filter; 1 is the maximum prototype strength.</span>
+</div>
+<div class="grid">
+    <figure><figcaption>Baseline · no sharpening</figcaption><canvas id="baseline" width="480" height="272" aria-label="Synthetic baseline scene with UI"></canvas></figure>
+    <figure><figcaption>Prototype sharpening + same UI</figcaption><canvas id="sharpened" width="480" height="272" aria-label="Synthetic sharpened scene with UI"></canvas></figure>
+</div>
+<p class="zoom"><strong>Scene detail · 3× nearest-neighbor magnification</strong> (before synthetic UI)</p>
+<div class="grid">
+    <figure><figcaption>Baseline detail</figcaption><canvas id="baselineZoom" width="360" height="180" aria-label="Magnified baseline synthetic scene detail"></canvas></figure>
+    <figure><figcaption>Sharpened detail</figcaption><canvas id="sharpenedZoom" width="360" height="180" aria-label="Magnified sharpened synthetic scene detail"></canvas></figure>
+</div>
+<p class="muted">The difference can be subtle. Browser color conversion, 8-bit canvas quantization, display scaling
+and JavaScript arithmetic differ from the Vulkan RGBA32F test. This is not a performance benchmark.</p>
+<p id="demoTest" class="muted" aria-live="polite"></p>
+<script src="synthetic-demo-filter.js"></script>
+<script src="synthetic-demo.js"></script>
+</body>
+</html>

@@ -38,6 +38,7 @@ if(DM_TESTPROBE_LAUNCH)
   add_custom_command(OUTPUT "${FSR_SPV}"
     COMMAND "${Python3_EXECUTABLE}" "${E}/gen_fsr_spv.py" "${FSR_GLSLC}" "${FSR_DIR}" "${FSR_SPV}"
     DEPENDS "${E}/gen_fsr_spv.py" "${FSR_DIR}/easu.comp" "${FSR_DIR}/rcas.comp"
+            "${FSR_DIR}/prototype_float/easu.comp" "${FSR_DIR}/prototype_float/rcas.comp"
             "${FSR_DIR}/ffx_a.h" "${FSR_DIR}/ffx_fsr1.h"
     VERBATIM)
   target_sources(dm_vulkan_engine PRIVATE "${E}/xbg_fsr_probe.cpp" "${FSR_DIR}/constants.cpp" "${FSR_SPV}")

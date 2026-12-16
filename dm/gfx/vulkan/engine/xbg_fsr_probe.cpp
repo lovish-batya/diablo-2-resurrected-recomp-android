@@ -10,6 +10,9 @@ struct Shared {
     VkDevice device{};
     VkPhysicalDeviceProperties properties{};
     VkPhysicalDeviceMemoryProperties memory{};
+    VkImageFormatProperties image_limits{};
+    Format format{};
+    VkFormat intermediate{};
     VkSampler sampler{};
     VkDescriptorSetLayout easu_set{}, rcas_set{};
     VkPipelineLayout easu_layout{}, rcas_layout{};
@@ -61,8 +64,13 @@ static bool layout_and_pipeline(Shared &s, bool easu) {
     li.setLayoutCount=1;li.pSetLayouts=&set;li.pushConstantRangeCount=1;li.pPushConstantRanges=&range;
     if(vkCreatePipelineLayout(s.device,&li,nullptr,&layout)!=VK_SUCCESS)return false;
     VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    mi.pCode=easu?xbg_fsr_easu_spv:xbg_fsr_rcas_spv;
-    mi.codeSize=easu?sizeof(xbg_fsr_easu_spv):sizeof(xbg_fsr_rcas_spv);
+    if(s.format==Format::PackedFloat){
+        mi.pCode=easu?xbg_fsr_easu_float_spv:xbg_fsr_rcas_float_spv;
+        mi.codeSize=easu?sizeof(xbg_fsr_easu_float_spv):sizeof(xbg_fsr_rcas_float_spv);
+    }else{
+        mi.pCode=easu?xbg_fsr_easu_spv:xbg_fsr_rcas_spv;
+        mi.codeSize=easu?sizeof(xbg_fsr_easu_spv):sizeof(xbg_fsr_rcas_spv);
+    }
     VkShaderModule module{};
     if(vkCreateShaderModule(s.device,&mi,nullptr,&module)!=VK_SUCCESS)return false;
     VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -73,20 +81,36 @@ static bool layout_and_pipeline(Shared &s, bool easu) {
     return r==VK_SUCCESS;
 }
 
-Context create(VkPhysicalDevice physical,VkDevice device,const char **error) {
+Context create(VkPhysicalDevice physical,VkDevice device,Format format,const char **error) {
     auto fail=[&](const char *why)->Context{if(error)*error=why;return {};};
     if(!physical || !device)return fail("invalid Vulkan device");
-    auto s=std::make_shared<Shared>();s->physical=physical;s->device=device;
+    if(format!=Format::Rgba8 && format!=Format::PackedFloat)return fail("unsupported FSR format");
+    auto s=std::make_shared<Shared>();s->physical=physical;s->device=device;s->format=format;
+    s->intermediate=format==Format::PackedFloat?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
     vkGetPhysicalDeviceProperties(physical,&s->properties);
     vkGetPhysicalDeviceMemoryProperties(physical,&s->memory);
-    VkFormatProperties fp{};vkGetPhysicalDeviceFormatProperties(physical,VK_FORMAT_R8G8B8A8_UNORM,&fp);
+    const auto &limits=s->properties.limits;
+    if(limits.maxComputeWorkGroupInvocations<64 || limits.maxComputeWorkGroupSize[0]<8 ||
+       limits.maxComputeWorkGroupSize[1]<8 || !limits.maxComputeWorkGroupSize[2] ||
+       !limits.maxComputeWorkGroupCount[2] || limits.maxPushConstantsSize<64 ||
+       limits.maxPerStageDescriptorStorageImages<2 || limits.maxDescriptorSetStorageImages<2 ||
+       !limits.maxPerStageDescriptorSampledImages || !limits.maxDescriptorSetSampledImages ||
+       !limits.maxPerStageDescriptorSamplers || !limits.maxDescriptorSetSamplers ||
+       !limits.maxBoundDescriptorSets)return fail("FSR device limits unsupported");
+    const VkFormat source=format==Format::PackedFloat?VK_FORMAT_B10G11R11_UFLOAT_PACK32:VK_FORMAT_R8G8B8A8_UNORM;
+    VkFormatProperties fp{};vkGetPhysicalDeviceFormatProperties(physical,s->intermediate,&fp);
     constexpr VkFormatFeatureFlags needed=VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    if((fp.optimalTilingFeatures&needed)!=needed)return fail("RGBA8 storage or sampling unsupported");
-    VkImageFormatProperties ip{};
-    if(vkGetPhysicalDeviceImageFormatProperties(physical,VK_FORMAT_R8G8B8A8_UNORM,
-       VK_IMAGE_TYPE_2D,VK_IMAGE_TILING_OPTIMAL,VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,0,&ip)!=VK_SUCCESS)
-        return fail("RGBA8 image usage unsupported");
+    if((fp.optimalTilingFeatures&needed)!=needed)return fail("FSR intermediate format unsupported");
+    vkGetPhysicalDeviceFormatProperties(physical,source,&fp);
+    constexpr VkFormatFeatureFlags sampled=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if((fp.optimalTilingFeatures&sampled)!=sampled)return fail("FSR source sampling unsupported");
+    if(vkGetPhysicalDeviceImageFormatProperties(physical,s->intermediate,
+       VK_IMAGE_TYPE_2D,VK_IMAGE_TILING_OPTIMAL,VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,0,&s->image_limits)!=VK_SUCCESS ||
+       !(s->image_limits.sampleCounts&VK_SAMPLE_COUNT_1_BIT) ||
+       !s->image_limits.maxMipLevels || !s->image_limits.maxArrayLayers)
+        return fail("FSR intermediate image usage unsupported");
     VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     si.magFilter=si.minFilter=VK_FILTER_LINEAR;si.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
     si.addressModeU=si.addressModeV=si.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -99,12 +123,13 @@ Context create(VkPhysicalDevice physical,VkDevice device,const char **error) {
 static bool make_image(Frame &f,Image &im,uint32_t w,uint32_t h) {
     Shared &s=*f.context;
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    ci.imageType=VK_IMAGE_TYPE_2D;ci.format=VK_FORMAT_R8G8B8A8_UNORM;
+    ci.imageType=VK_IMAGE_TYPE_2D;ci.format=s.intermediate;
     ci.extent={w,h,1};ci.mipLevels=ci.arrayLayers=1;ci.samples=VK_SAMPLE_COUNT_1_BIT;
     ci.tiling=VK_IMAGE_TILING_OPTIMAL;ci.usage=VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
     ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     if(vkCreateImage(s.device,&ci,nullptr,&im.image)!=VK_SUCCESS)return false;
     VkMemoryRequirements mr{};vkGetImageMemoryRequirements(s.device,im.image,&mr);
+    if(mr.size>s.image_limits.maxResourceSize)return false;
     uint32_t type=UINT32_MAX;
     for(uint32_t n=0;n<s.memory.memoryTypeCount;++n)
         if((mr.memoryTypeBits&(1u<<n)) && (s.memory.memoryTypes[n].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)){type=n;break;}
@@ -131,6 +156,7 @@ Output record(const Context &context,VkCommandBuffer command,VkImageView source,
         return fail("unsupported scale or sharpness");
     const auto &limits=context->properties.limits;
     if(dw>limits.maxImageDimension2D || dh>limits.maxImageDimension2D ||
+       dw>context->image_limits.maxExtent.width || dh>context->image_limits.maxExtent.height ||
        (uint64_t(dw)+7)/8>limits.maxComputeWorkGroupCount[0] ||
        (uint64_t(dh)+7)/8>limits.maxComputeWorkGroupCount[1])
         return fail("FSR extent exceeds device limits");

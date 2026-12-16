@@ -47,6 +47,8 @@ extern "C" int xbg_completion_wait_selftest(char *report,size_t bytes);
 #include "xbg_fsr_probe.h"
 #include "xbg_fsr_control_state.h"
 #include "xbg_fsr_candidate.h"
+#include "xbg_fsr_float_candidate.h"
+#include "xbg_fsr_output_proof.h"
 #include "xbg_fsr_diagnostics.h"
 #include "xbg_fsr_shadow.h"
 #endif
@@ -2303,6 +2305,9 @@ struct Shader {std::string key;uint32_t stage;VkShaderModule module{};std::vecto
     std::set<uint32_t> storage_writes; // Vulkan bindings of storage buffers the SPIR-V may write
     bool discards=true; // fragment shader may kill/demote (conservative default)
     XbgRasterFacts raster; // position input (vertex), declared outputs and SampleMask (fragment): first_draw_covers
+#if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
+    bool fsr_output_written=false; // syntactic assignment only, not value or input definedness
+#endif
     Buffer c1_buffer{};bool c1_ready=false;bool owns_module=true;
     ~Shader(){if(module && owns_module)vkDestroyShaderModule(cfg.device,module,nullptr);}};
 // Storage buffers written by a shader. Pointers rooted at a storage-buffer
@@ -2379,8 +2384,9 @@ namespace fsr_probe {
 // invalidated by overlapping guest/image writes, even through another alias.
 XbgFsrCandidate producer;
 std::weak_ptr<Image> producer_image;
+VkImage producer_handle{};
 XbgFsrShadow<Image> shadow;
-xbg_fsr_probe::Context context;
+xbg_fsr_probe::Context context[2];
 bool failed=false,activated=false,draw_used=false,draw_preflight_ready=false,input_seen=false;
 bool shadow_input_seen=false;
 uint64_t slot_seen[2]{};
@@ -2614,9 +2620,9 @@ bool candidate() {
     return enabled() && !failed && !capture.active && !provenance_file && state.shader[4] &&
         state.shader[4]->key.compare(0,16,"52aac1f2306b8fc5")==0;
 }
-void note_fxaa() {
+void note_fxaa(bool covered) {
     if(!enabled() || !state.shader[4] || state.shader[4]->key.compare(0,16,"ebcfcd1fa0a77dbc"))return;
-    producer.clear();producer_image.reset();shadow.clear();
+    producer.clear();producer_image.reset();producer_handle=VK_NULL_HANDLE;shadow.clear();
     const tex_t *target=state.rt.n>0?state.rt.color[0]:nullptr;
     const bool viewed=state.rt.n>0 && state.rt.has_cview[0];
     const bool unsupported_view=viewed && (!target ||
@@ -2633,8 +2639,7 @@ void note_fxaa() {
     if(viewed){
         // Check the actual aliased renderer image, not just the guest view.
         // Rechecking at the consumer and all existing write/alias guards stay
-        // in force. Non-RGBA8 images cannot pass the consumer format guard;
-        // reject them here rather than synchronizing a doomed preflight.
+        // in force.
         if(im.source.mem!=target->mem || im.source.L.size!=target->L.size ||
            im.source.d.target!=1 || im.source.d.format!=target->d.format ||
            im.width!=target->d.width || im.height!=target->d.height ||
@@ -2644,22 +2649,39 @@ void note_fxaa() {
         shadow.record(it->second,serial,stats.presents.load(),draw_request.generation,
                       uint64_t(uintptr_t(im.source.mem)),im.source.L.size,im.last_write,
                       stats.draws.load()+1,uint64_t(im.image));
-        if(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM){
+        if(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM &&
+           im.fmt!=VK_FORMAT_B10G11R11_UFLOAT_PACK32){
             producer_diagnostic(Diag::ProducerViewFormat,"view-format");return;
+        }
+    }
+    if(im.fmt==VK_FORMAT_B10G11R11_UFLOAT_PACK32){
+        if(!viewed || target->d.format!=0x3f){
+            producer_diagnostic(Diag::ProducerViewFormat,"view-format");return;
+        }
+        if(!xbg_fsr_full_rectangle(state.viewport.x,state.viewport.y,state.viewport.width,state.viewport.height,
+                state.scissor.offset.x,state.scissor.offset.y,state.scissor.extent.width,state.scissor.extent.height,
+                im.width,im.height)){
+            producer_diagnostic(Diag::ProducerViewport,"viewport");return;
         }
     }
     const uint64_t address=uint64_t(uintptr_t(im.source.mem)),bytes=im.source.L.size;
     // Unknown or CPU-accessible/aliased pools cannot establish that the
     // producer storage stayed untouched between draw and sampling.
     if(!cpu_inaccessible(address,bytes)){producer_diagnostic(Diag::ProducerPool,"pool-not-proven");return;}
+    if(!state.shader[4]->fsr_output_written){
+        producer_diagnostic(Diag::ProducerCoverage,"fragment-output-unproven");return;
+    }
+    if(!xbg_fsr_source_fully_defined(covered)){
+        producer_diagnostic(Diag::ProducerCoverage,"coverage-unproven");return;
+    }
     if(producer.record(serial,stats.presents.load(),draw_request.generation,
-                       address,bytes,im.last_write))producer_image=it->second;
+                       address,bytes,im.last_write)){producer_image=it->second;producer_handle=im.image;}
     else producer_diagnostic(Diag::ProducerRecord,"record-invalid");
 }
 void draw_recorded() {
     if(!draw_used)return;
     encoded_generation=draw_request.generation;
-    if(!activated){activated=true;xbg_logf("NVN FSR1 probe ENCODED: FXAA output -> EASU (optional RCAS) -> guest draw; not GPU/visual validation");}
+    if(!activated){activated=true;xbg_logf("NVN FSR1 probe ENCODED: FXAA output -> EASU (optional RCAS) -> guest draw; float RGB assumed finite, display-like and [0,1]; not GPU/visual validation");}
 }
 void present_complete() {
     auto current=control.get();
@@ -2667,7 +2689,7 @@ void present_complete() {
         encoded_generation==current.generation?DM_FSR_TESTPROBE_ENCODED:DM_FSR_TESTPROBE_FALLBACK);
     encoded_generation=UINT64_MAX;
 }
-void reset() {context.reset();failed=false;activated=false;marker_read=false;draw_used=draw_preflight_ready=input_seen=shadow_input_seen=false;producer.clear();producer_image.reset();shadow.clear();slot_seen[0]=slot_seen[1]=0;slot_runs[0]=slot_runs[1]=0;encoded_generation=UINT64_MAX;control.invalidate();}
+void reset() {context[0].reset();context[1].reset();failed=false;activated=false;marker_read=false;draw_used=draw_preflight_ready=input_seen=shadow_input_seen=false;producer.clear();producer_image.reset();producer_handle=VK_NULL_HANDLE;shadow.clear();slot_seen[0]=slot_seen[1]=0;slot_runs[0]=slot_runs[1]=0;encoded_generation=UINT64_MAX;control.invalidate();}
 }
 #endif
 // Pipeline memo (gfx-pipe-memo): every input the draw's VkGraphicsPipelineCreateInfo is built from. When a draw's inputs
@@ -2877,6 +2899,10 @@ Shader *load_shader(const void *control){
     {auto extent=spirv_uniform_extent(words);uint32_t trimmed=0;for(auto &b:p->bindings)if(b.type==VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b.source==XBG_SOURCE_UNIFORM){auto e=extent.find(b.binding);uint32_t declared=b.bytes?b.bytes:65536;if(e!=extent.end() && e->second<declared){b.bytes=e->second;++trimmed;}}uniform_trimmed+=trimmed;}
     {bool kill=false;for(size_t i=5;i<words.size();){uint32_t n=words[i]>>16,op=words[i]&0xffff;if(op==252||op==4416||op==5380){kill=true;break;}if(!n)break;i+=n;}p->discards=kill;}
     p->raster=xbg_spirv_raster_facts(words.data(),words.size(),h.stage);
+#if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
+    if(h.stage==4 && key.compare(0,16,"ebcfcd1fa0a77dbc")==0)
+        p->fsr_output_written=xbg_fsr_definite_output(words.data(),words.size());
+#endif
     {bool unknown=false;p->storage_writes=spirv_storage_writes(words,unknown);if(unknown){for(auto &b:p->bindings)if(b.type==VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)p->storage_writes.insert(b.binding);}}
     if(h.stage==0){p->input_classes.resize(p->inputs.size());need(xbg_vertex_input_classes(words.data(),words.size(),p->inputs.data(),p->inputs.size(),p->input_classes.data())==0,"Unsupported vertex input scalar interface");}
     load_t3=timing_clock();
@@ -3033,6 +3059,9 @@ struct PreparedShader{
     std::vector<uint8_t> c1;
     std::set<uint32_t> storage_writes;
     XbgRasterFacts raster{};
+#if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
+    bool fsr_output_written=false;
+#endif
 };
 std::unordered_map<std::string,PreparedShader> prepared;
 bool take_prepared(const std::string &key,Shader &out,uint32_t &trimmed_out,bool &inlined_out,size_t &words_out){
@@ -3043,6 +3072,9 @@ bool take_prepared(const std::string &key,Shader &out,uint32_t &trimmed_out,bool
     out.bindings=std::move(ps.bindings);out.inputs=std::move(ps.inputs);out.input_classes=std::move(ps.input_classes);
     out.c1=std::move(ps.c1);out.storage_writes=std::move(ps.storage_writes);
     out.discards=ps.discards;out.raster=ps.raster;
+#if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
+    out.fsr_output_written=ps.fsr_output_written;
+#endif
     trimmed_out=ps.trimmed;inlined_out=ps.inlined;words_out=ps.words;
     prepared.erase(it);rewritten.erase(key);
     return true;
@@ -3074,6 +3106,10 @@ VkShaderModule load_module(const std::string &key){
         {auto extent=spirv_uniform_extent(w);uint32_t trimmed=0;for(auto &bd:ps.bindings)if(bd.type==VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && bd.source==XBG_SOURCE_UNIFORM){auto e=extent.find(bd.binding);uint32_t declared=bd.bytes?bd.bytes:65536;if(e!=extent.end() && e->second<declared){bd.bytes=e->second;++trimmed;}}ps.trimmed=trimmed;}
         {bool kill=false;for(size_t i=5;i<w.size();){uint32_t nw=w[i]>>16,op=w[i]&0xffff;if(op==252||op==4416||op==5380){kill=true;break;}if(!nw)break;i+=nw;}ps.discards=kill;}
         ps.raster=xbg_spirv_raster_facts(w.data(),w.size(),h.stage);
+#if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
+        if(h.stage==4 && key.compare(0,16,"ebcfcd1fa0a77dbc")==0)
+            ps.fsr_output_written=xbg_fsr_definite_output(w.data(),w.size());
+#endif
         {bool unknown=false;ps.storage_writes=spirv_storage_writes(w,unknown);if(unknown){for(auto &bd:ps.bindings)if(bd.type==VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)ps.storage_writes.insert(bd.binding);}}
         if(h.stage==0){ps.input_classes.resize(ps.inputs.size());have_ps=(xbg_vertex_input_classes(w.data(),w.size(),ps.inputs.data(),ps.inputs.size(),ps.input_classes.data())==0);}
         else have_ps=true;
@@ -3758,9 +3794,15 @@ VkImageView fsr_probe_input(Image &im,const RegisteredTexture &reg,VkImageView o
         fsr_probe::input_diagnostic(D::ConsumerProducerChanged,"producer-changed",im,reg,binding,element,slot,bits);
         return original;
     }
+    if(im.image!=fsr_probe::producer_handle){
+        fsr_probe::input_diagnostic(D::ConsumerProducerChanged,"producer-changed",im,reg,binding,element,slot,64);
+        return original;
+    }
+    const bool packed_float=im.fmt==VK_FORMAT_B10G11R11_UFLOAT_PACK32;
     if(reject(!fsr_probe::cpu_inaccessible(address,bytes),D::ConsumerPool,"pool-not-proven") ||
        reject(reg.has_view,D::ConsumerView,"sampled-view") ||
-       reject(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM,D::ConsumerFormat,"sampled-format") ||
+       reject(im.fmt!=VK_FORMAT_R8G8B8A8_UNORM && !packed_float,D::ConsumerFormat,"sampled-format") ||
+       reject(packed_float && !xbg_fsr_float_binding(binding,element,slot),D::ConsumerBinding,"sampled-binding") ||
        reject(im.levels!=1,D::ConsumerLevels,"sampled-levels") ||
        reject(im.layers!=1,D::ConsumerLayers,"sampled-layers") ||
        reject(im.depth!=1,D::ConsumerDepth,"sampled-depth") ||
@@ -3779,6 +3821,24 @@ VkImageView fsr_probe_input(Image &im,const RegisteredTexture &reg,VkImageView o
        target.d.width<im.width || target.d.height<im.height ||
        uint64_t(target.d.width)>uint64_t(im.width)*2 || uint64_t(target.d.height)>uint64_t(im.height)*2,
               D::ConsumerOutputExtent,"output-extent"))return original;
+    if(packed_float && reject(!xbg_fsr_full_rectangle(state.viewport.x,state.viewport.y,state.viewport.width,state.viewport.height,
+           state.scissor.offset.x,state.scissor.offset.y,state.scissor.extent.width,state.scissor.extent.height,
+           target.d.width,target.d.height),D::ConsumerViewport,"output-viewport"))return original;
+    // All bound attachments, not only color zero, must be disjoint and have
+    // the same effective dimensions. Conservatively reject explicit views.
+    auto other_attachment_safe=[&](const tex_t *t,bool viewed){
+        if(!t)return true;
+        if(reject(viewed,D::ConsumerOutputView,"output-view"))return false;
+        const uint64_t a=uint64_t(uintptr_t(t->mem)),n=t->L.size;
+        if(reject(!XbgFsrCandidate::valid_range(a,n),D::ConsumerOutputRange,"output-range") ||
+           reject(xbg_wb_overlaps(address,bytes,a,n),D::ConsumerOutputOverlap,"output-overlap") ||
+           reject(t->d.target!=1 || t->d.samples>1 || t->d.width!=target.d.width ||
+           t->d.height!=target.d.height,D::ConsumerOutputShape,"output-shape"))return false;
+        return true;
+    };
+    for(int i=1;i<state.rt.n;++i)
+        if(!other_attachment_safe(state.rt.color[i],state.rt.has_cview[i]))return original;
+    if(!other_attachment_safe(state.rt.depth,state.rt.has_dview))return original;
     const unsigned si=unsigned(&recording_slot()-slots);
     if(reject(si>=2,D::ConsumerSlot,"recording-slot"))return original;
     if(fsr_probe::slot_seen[si]!=slot_serial){fsr_probe::slot_seen[si]=slot_serial;fsr_probe::slot_runs[si]=0;}
@@ -3787,20 +3847,21 @@ VkImageView fsr_probe_input(Image &im,const RegisteredTexture &reg,VkImageView o
         return original;
     }
     const char *why=nullptr;
-    if(!fsr_probe::context){
+    auto &context=fsr_probe::context[packed_float?1:0];
+    if(!context){
         // Separate from guest shader keys; keep the driver's crash-recovery
         // guard and serialization policy around both experimental pipelines.
-        const std::string guard=pipeguard::compute_key("fsr1-probe-a21ffb8-v1");
+        const std::string guard=pipeguard::compute_key(packed_float?"fsr1-probe-a21ffb8-float-v1":"fsr1-probe-a21ffb8-v1");
         if(pipeguard::skipped(guard)){fsr_probe::failed=true;fsr_probe::input_diagnostic(D::ConsumerPipelineGuard,"pipeline-guard",im,reg,binding,element,slot);return original;}
         pipeguard::begin(guard);
-        fsr_probe::context=xbg_fsr_probe::create(cfg.physical,cfg.device,&why);
-        pipeguard::end(guard,bool(fsr_probe::context));
-        if(!fsr_probe::context){pipeguard::record(guard,why?why:"initialization failed");fsr_probe::failed=true;const char *name;uint32_t detail=D::failure_detail(why,&name);fsr_probe::input_diagnostic(D::ConsumerPipelineCreate,name,im,reg,binding,element,slot,detail);return original;}
+        context=xbg_fsr_probe::create(cfg.physical,cfg.device,packed_float?xbg_fsr_probe::Format::PackedFloat:xbg_fsr_probe::Format::Rgba8,&why);
+        pipeguard::end(guard,bool(context));
+        if(!context){pipeguard::record(guard,why?why:"initialization failed");fsr_probe::failed=true;const char *name;uint32_t detail=D::failure_detail(why,&name);fsr_probe::input_diagnostic(D::ConsumerPipelineCreate,name,im,reg,binding,element,slot,detail);return original;}
     }
     // The guest input was prepared by prepare_read. A compute dispatch must
     // run outside a render pass, including when a different pass is open.
     end_open_pass();full_barrier(cmd);
-    auto output=xbg_fsr_probe::record(fsr_probe::context,cmd,original,im.width,im.height,
+    auto output=xbg_fsr_probe::record(context,cmd,original,im.width,im.height,
                                       target.d.width,target.d.height,XbgFsrControl::strength(fsr_probe::draw_request.level),&why);
     if(!output){
         const char *name;uint32_t detail=D::failure_detail(why,&name);
@@ -4577,7 +4638,7 @@ void draw(int prim,int first,int count,const p_draw_idx *indexed,uint32_t instan
     if(pass_prof_classes_enabled)pass_prof_class_draw(c.command,uint32_t(count),indexed?uint32_t(indexed->instances):instances);
 #if defined(XBG_FSR_TESTPROBE) && !defined(NDEBUG)
     fsr_probe::draw_recorded();
-    fsr_probe::note_fxaa();
+    fsr_probe::note_fxaa(false);
 #endif
     if(d.needs_writeback() || capture.active){unsigned saved=cur_op;cur_op=62;end_open_pass();full_barrier(c.command);cur_op=saved;VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;vkCmdPipelineBarrier(c.command,VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&barrier,0,nullptr,0,nullptr);}
     {DRAW_SCOPE(Writeback);if(capture.active){if(d.needs_writeback())gpu_sync(perf.sync_writeback);d.writeback();}else d.defer_writeback();}stats.draws.fetch_add(1,std::memory_order_relaxed);   // diagnostics only: a seq_cst add (LDADDAL) waits for every earlier store, ~2.7% of the render thread

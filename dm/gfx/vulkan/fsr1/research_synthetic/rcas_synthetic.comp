@@ -1,0 +1,33 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Session-only wrapper around the unmodified AMD FSR1 RCAS implementation.
+// The official MIT notices remain in the included headers.
+#define A_GPU 1
+#define A_GLSL 1
+#include "../ffx_a.h"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 0, rgba8) readonly uniform image2D input_scene;
+layout(set = 0, binding = 1, rgba8) writeonly uniform image2D output_scene;
+// This is con.x interpreted as a float, produced by AMD FsrRcasCon on the host.
+layout(push_constant) uniform Parameters { float factor; } params;
+
+AF4 FsrRcasLoadF(ASU2 p) {
+    return imageLoad(input_scene, clamp(p, ivec2(0), imageSize(input_scene) - ivec2(1)));
+}
+void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) {}
+
+#define FSR_RCAS_F 1
+#define FSR_RCAS_PASSTHROUGH_ALPHA 1
+#include "../ffx_fsr1.h"
+
+void main() {
+    ivec2 size = imageSize(input_scene);
+    if (any(notEqual(size, imageSize(output_scene)))) return;
+    if (any(greaterThanEqual(gl_GlobalInvocationID.xy, uvec2(size)))) return;
+    uvec4 con = uvec4(floatBitsToUint(params.factor), 0u, 0u, 0u);
+    vec4 result;
+    FsrRcasF(result.r, result.g, result.b, result.a, gl_GlobalInvocationID.xy, con);
+    imageStore(output_scene, ivec2(gl_GlobalInvocationID.xy), result);
+}

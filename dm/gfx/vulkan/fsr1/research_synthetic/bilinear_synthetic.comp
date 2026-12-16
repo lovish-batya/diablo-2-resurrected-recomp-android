@@ -1,0 +1,12 @@
+#version 450
+// Invented fallback for this synthetic test; not the game's upscaler.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 1, rgba8) writeonly uniform image2D destination;
+layout(set = 0, binding = 2) uniform sampler2D scene;
+void main() {
+    ivec2 size=imageSize(destination);
+    uvec2 p=gl_GlobalInvocationID.xy;
+    if(any(greaterThanEqual(p,uvec2(size)))) return;
+    vec2 uv=(vec2(p)+vec2(0.5))/vec2(size);
+    imageStore(destination,ivec2(p),textureLod(scene,uv,0.0));
+}

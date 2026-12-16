@@ -9,6 +9,7 @@ class XbgFsrDiagnostics {
 public:
     enum Reason : unsigned {
         ProducerAttachment, ProducerImage, ProducerViewImage, ProducerViewFormat,
+        ProducerViewport, ProducerCoverage,
         ProducerPool, ProducerRecord, ProducerInvalidated,
         PreflightRequestChanged, PreflightNoProducer, PreflightFrame,
         PreflightGeneration, PreflightDisabled, PreflightCapture,
@@ -20,7 +21,7 @@ public:
         ConsumerLevels, ConsumerLayers, ConsumerDepth, ConsumerSamples,
         ConsumerTargetType, ConsumerOutputMissing, ConsumerOutputView,
         ConsumerOutputRange, ConsumerOutputOverlap, ConsumerOutputShape,
-        ConsumerOutputExtent, ConsumerSlot, ConsumerSlotBudget,
+        ConsumerOutputExtent, ConsumerViewport, ConsumerBinding, ConsumerSlot, ConsumerSlotBudget,
         ConsumerPipelineGuard, ConsumerPipelineCreate, ConsumerRecord,
         ConsumerNoBinding, ConsumerNotEncoded, ShadowMatch, ShadowOther,
         ShadowNoBinding, Count
@@ -41,7 +42,9 @@ public:
             "invalid Vulkan device", "RGBA8 storage or sampling unsupported",
             "RGBA8 image usage unsupported", "sampler creation failed", "FSR pipeline creation failed",
             "invalid FSR input", "unsupported scale or sharpness", "FSR extent exceeds device limits",
-            "FSR image allocation failed", "FSR descriptor pool failed", "FSR descriptor allocation failed"
+            "FSR image allocation failed", "FSR descriptor pool failed", "FSR descriptor allocation failed",
+            "unsupported FSR format", "FSR intermediate format unsupported", "FSR source sampling unsupported",
+            "FSR intermediate image usage unsupported", "FSR device limits unsupported"
         };
         for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);++i)
             if(text && !std::strcmp(text,names[i])){*safe_name=names[i];return 1u<<i;}

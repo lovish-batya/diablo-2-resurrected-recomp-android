@@ -47,11 +47,20 @@ def check(renderer, android):
                      "xbg_wb_overlaps(address,bytes,target_address,target_bytes)"):
         if required not in candidate:
             raise AssertionError("missing candidate guard: " + required)
-    producer = section(renderer, "void note_fxaa()", "void draw_recorded()")
-    if not (producer.index("im.fmt!=VK_FORMAT_R8G8B8A8_UNORM") <
+    producer = section(renderer, "void note_fxaa(", "void draw_recorded()")
+    if not (producer.index("im.fmt!=VK_FORMAT_B10G11R11_UFLOAT_PACK32") <
             producer.index("cpu_inaccessible(address,bytes)") <
             producer.index("producer.record(")):
-        raise AssertionError("viewed unsupported format must not start scoped preflight")
+        raise AssertionError("unsupported format must not start scoped preflight")
+    for required in ("xbg_fsr_source_fully_defined(covered)", "xbg_fsr_full_rectangle(", "!viewed", "target->d.format!=0x3f"):
+        if required not in producer:
+            raise AssertionError("missing float producer guard: " + required)
+    if not (producer.index("xbg_fsr_source_fully_defined(covered)") < producer.index("producer.record(")):
+        raise AssertionError("unproven source coverage must prevent producer registration")
+    for required in ("producer_handle", "xbg_fsr_float_binding(", "xbg_fsr_full_rectangle(",
+                     "other_attachment_safe(", "state.rt.depth,state.rt.has_dview"):
+        if required not in candidate:
+            raise AssertionError("missing float consumer guard: " + required)
     for start, end in (
         ("void snapshot_invalidate(uint64_t address,uint64_t bytes){", "\n// GPU-resident view"),
         ("void provenance_write(Image &im,unsigned site){", "\n// Invoked only after"),

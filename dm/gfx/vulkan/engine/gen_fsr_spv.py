@@ -10,10 +10,12 @@ glslc, source_dir, output = sys.argv[1:]
 source_dir = pathlib.Path(source_dir)
 arrays = []
 with tempfile.TemporaryDirectory() as tmp:
-    for name in ("easu", "rcas"):
+    for name, shader in (("easu", "easu.comp"), ("rcas", "rcas.comp"),
+                         ("easu_float", "prototype_float/easu.comp"),
+                         ("rcas_float", "prototype_float/rcas.comp")):
         binary = pathlib.Path(tmp) / (name + ".spv")
         subprocess.run([glslc, "--target-env=vulkan1.1", "-O",
-                        "-I" + str(source_dir), str(source_dir / (name + ".comp")),
+                        "-I" + str(source_dir), str(source_dir / shader),
                         "-o", str(binary)], check=True)
         data = binary.read_bytes()
         if len(data) % 4:
