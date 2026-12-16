@@ -2,7 +2,7 @@
 
 English: [ANDROID.md](ANDROID.md)
 
-[D2R Mobile 0.3.0](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0) 是当前发布版本。APK 不含游戏内容：App 使用你自己的文件在设备上准备游戏。正常设置不需要电脑、adb 或 Android Studio。
+[D2R Mobile v0.3.1](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.1) 更新了本指南，并沿用未改动的 v0.3.0 APK；没有新的应用构建。APK 不含游戏内容：App 使用你自己的文件在设备上准备游戏。正常设置不需要电脑、adb 或 Android Studio。
 
 ## 需要什么
 
@@ -14,7 +14,7 @@ English: [ANDROID.md](ANDROID.md)
 
 ## 在设备上准备游戏
 
-1. 从 [0.3.0 发布页](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0)下载并安装 `D2RMobile-android.apk`。若安卓要求允许从所选来源安装，请按系统提示操作。
+1. 从 [v0.3.1 发布页](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.1)下载并安装 `D2RMobile-android.apk`。这是未改动的 v0.3.0 APK。若安卓要求允许从所选来源安装，请按系统提示操作。
 2. 打开 App，依次选择「选择 prod.keys」和「选择游戏文件夹」，在安卓文件选择器中选中密钥和包含基础版、更新版游戏包的文件夹。
 3. 检查检测到的游戏包选择及显示的空间估算，点「开始准备游戏」。提取和转换均在本机进行；界面估计需要 15–20 分钟，实际时间因设备而异，请保持充电。
 4. 在界面或通知中查看进度，也可从那里取消。准备完成后点「开始游戏」。
@@ -74,7 +74,7 @@ python3 dm/tools/d2rm_android.py <游戏文件目录> <输出目录>
 python3 dm/tools/d2rm_android.py --shell <D2RMobile-shell-build-input.zip 的路径> <游戏文件目录> <输出目录>
 ```
 
-0.3.0 发布页只有 APK，**不提供** `D2RMobile-shell-build-input.zip`。不要用其他版本的 zip 代替。如果你有同版本的兼容工具包，工具会在可用时使用其中预编的着色器翻译工具和贴图库；否则需要自行编译所需工具。
+v0.3.1 文档发布版只有未改动的 APK，**不提供** `D2RMobile-shell-build-input.zip`。不要用其他版本的 zip 代替。如果你有同版本的兼容工具包，工具会在可用时使用其中预编的着色器翻译工具和贴图库；否则需要自行编译所需工具。
 
 `--shell` 也接受使用同一资源名的安卓专用工具包，旧 iOS 壳 zip 仍受支持。安卓工具包会检查产物代号、源码指纹、文件清单与摘要，但这些检查不能认证本地 zip 的来源；从发布页下载时还会检查所选发布版的资源摘要。
 

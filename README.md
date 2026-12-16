@@ -4,13 +4,13 @@ An Android-only continuation of the Android line of [jhaizhou-ops/d2r-mobile](ht
 
 The app prepares the game locally from files you provide. **The APK and this repository contain no game content.** You need your own `prod.keys` and base and update `.nsp` files. This is an independent project and is not affiliated with or endorsed by Blizzard Entertainment or Nintendo.
 
-## Release 0.3.0
+## Android setup
 
-[Download the APK and read the release notes](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0). The app prepares the game on the phone: select your keys and game files, then tap **Prepare the game**. See the [Android setup guide](docs/ANDROID.md) for requirements and instructions.
+The [0.3.1 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.1) updates the Android setup documentation. It reuses the unchanged 0.3.0 APK; no new app build is included. The app prepares the game on the phone from files you provide.
 
-This release targets ARM64 devices running Android 12 or later with Vulkan 1.1, and Switch game versions 1.0.34.0 and 1.0.35.0. Upgrade, setup and selected touch/gamepad settings were checked on a Retroid Pocket Flip 2 running Android 13. Android 15/16 and devices with 16 KiB memory pages have not been tested; see the release notes for known limitations.
+For setup, use an ARM64 device running Android 12 or later with Vulkan 1.1, your own Switch `prod.keys` and base/update `.nsp` files (version 1.0.34.0 or 1.0.35.0), and sufficient free storage. Install the APK, select your keys and game folder in the app, review its storage estimate, then tap **Prepare the game**. The estimate is twice the selected package sizes plus 9 GiB and 64 MiB; actual needs can be higher. Back up saves before updating or reinstalling.
 
-The setup screen and Custom settings have been redesigned. Some upgrades require preparing the game again; keep your original files and saves. The original camera and upscaler are used; experimental FSR and sharpening controls are hidden.
+The app build included in v0.3.1 is still version 0.3.0 internally. Its upgrade, setup and selected touch/gamepad settings were checked on a Retroid Pocket Flip 2 running Android 13. Android 15/16 and devices with 16 KiB memory pages have not been tested. See the [Android setup guide](docs/ANDROID.md) for the full instructions, limitations and recovery steps.
 
 ## Project information
 
