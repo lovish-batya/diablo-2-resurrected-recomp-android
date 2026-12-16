@@ -8,8 +8,9 @@
 #include <stdio.h>
 #include <errno.h>
 
-typedef struct { unsigned present; char value[3][16]; } dm_android_debug_values;
-static const char *const dm_android_debug_keys[]={"DM_3D_SCALE","DM_3D_SCALE_DYN","DM_3D_SCALE_FLOOR"};
+typedef struct { unsigned present; char value[5][16]; } dm_android_debug_values;
+static const char *const dm_android_debug_keys[]={"DM_3D_SCALE","DM_3D_SCALE_DYN","DM_3D_SCALE_FLOOR","DM_PUMP_TIME_PROF","DM_SETTINGS_INPUT_PROBE"};
+enum { DM_ANDROID_DEBUG_KEY_COUNT=sizeof dm_android_debug_keys/sizeof dm_android_debug_keys[0] };
 
 /* 完整解析后才输出；未知键、重复、超限或floor高于起点使整份失效。
  * Publish only a complete parse; unknown keys, duplicates, limits or a floor above the starting scale reject the file. */
@@ -30,10 +31,10 @@ static int dm_android_debug_parse(const char *text,size_t bytes,dm_android_debug
         size_t key_length=(size_t)(eq-(text+start)),value_length=length-key_length-1;
         if(!value_length || value_length>=sizeof parsed.value[0])return 0;
         unsigned key;
-        for(key=0;key<3;++key)if(strlen(dm_android_debug_keys[key])==key_length && !memcmp(text+start,dm_android_debug_keys[key],key_length))break;
-        if(key==3 || (parsed.present&(1u<<key)))return 0;
+        for(key=0;key<DM_ANDROID_DEBUG_KEY_COUNT;++key)if(strlen(dm_android_debug_keys[key])==key_length && !memcmp(text+start,dm_android_debug_keys[key],key_length))break;
+        if(key==DM_ANDROID_DEBUG_KEY_COUNT || (parsed.present&(1u<<key)))return 0;
         memcpy(parsed.value[key],eq+1,value_length); parsed.value[key][value_length]=0;
-        if(key==1) { if(strcmp(parsed.value[key],"0") && strcmp(parsed.value[key],"1"))return 0; }
+        if(key==1 || key==3 || key==4) { if(strcmp(parsed.value[key],"0") && strcmp(parsed.value[key],"1"))return 0; }
         else {
             int dots=0,digits=0;
             for(size_t i=0;i<value_length;++i) {

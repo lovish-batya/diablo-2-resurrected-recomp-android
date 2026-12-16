@@ -13,6 +13,18 @@
 # Outputs: dmhost (command line, run from adb shell, for development checks); libdm.so (the App's JNI host).
 cmake_minimum_required(VERSION 3.22)
 project(dm_android C CXX ASM)
+option(DM_TESTPROBE_LAUNCH "Opt-in testprobe Debug in-memory scale launch" OFF)
+option(DM_DROPDOWN_DIAGNOSTIC "Opt-in Custom dropdown fixture" OFF)
+option(DM_DROPDOWN_RISK_ACK "Acknowledge testprobe guest input may change native settings" OFF)
+if(DM_TESTPROBE_LAUNCH AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  message(FATAL_ERROR "DM_TESTPROBE_LAUNCH requires Debug")
+endif()
+if(DM_DROPDOWN_DIAGNOSTIC AND (NOT DM_TESTPROBE_LAUNCH OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug"))
+  message(FATAL_ERROR "DM_DROPDOWN_DIAGNOSTIC requires Debug testprobe")
+endif()
+if(DM_DROPDOWN_DIAGNOSTIC AND NOT DM_DROPDOWN_RISK_ACK)
+  message(FATAL_ERROR "Dropdown diagnostic requires explicit DM_DROPDOWN_RISK_ACK=ON")
+endif()
 # 产物里不留本机路径（断言带的 __FILE__、调试信息里的源文件 / 生成目录 / NDK 路径都会编进 libdm.so，暴露用户名与目录结构）：
 # 一律换成中性前缀。长的在前（构建目录在源码树里面）。发布包核对见 tools/shell_apk.sh。
 # No local paths in the products (__FILE__ in assertions and the source / generated / NDK paths in debug info all end up in libdm.so,
@@ -24,6 +36,15 @@ foreach(map "${CMAKE_BINARY_DIR}=build" "${DM_GEN_DIR}=gen" "${CMAKE_ANDROID_NDK
 endforeach()
 add_subdirectory(../third_party/spirv-tools ${CMAKE_CURRENT_BINARY_DIR}/spirv-tools)   # 先于引擎：Adreno 750 载入时内联辅助函数 | before the engine: Adreno 750 helper inlining at load
 add_subdirectory(../gfx/vulkan ${CMAKE_CURRENT_BINARY_DIR}/vulkan)
+
+# Explicit opt-in; production/release engine code has no window-selection path.
+option(DM_ANDROID_PROVENANCE_WINDOW "Compile bounded provenance windows for a debug diagnostic" OFF)
+if(DM_ANDROID_PROVENANCE_WINDOW)
+  if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    message(FATAL_ERROR "DM_ANDROID_PROVENANCE_WINDOW requires a Debug build")
+  endif()
+  target_compile_definitions(dm_vulkan_engine PUBLIC XBG_PROVENANCE_WINDOW=1)
+endif()
 
 set(DM ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(HOST ${DM}/host)
@@ -46,8 +67,15 @@ string(REPLACE "\r\n" "\n" overlay_inputs "${overlay_inputs}")
 string(REPLACE "\n" ";" overlay_inputs "${overlay_inputs}")
 list(TRANSFORM overlay_inputs PREPEND "${DM_REPO_ROOT}/")
 set(DM_OVERLAY_HEADER ${CMAKE_CURRENT_BINARY_DIR}/dm_overlay_contract.h)
+set(DM_OVERLAY_VARIANT standard)
+if(DM_TESTPROBE_LAUNCH)
+  set(DM_OVERLAY_VARIANT fsr-testprobe)
+endif()
+if(DM_DROPDOWN_DIAGNOSTIC)
+  set(DM_OVERLAY_VARIANT dropdown-diagnostic)
+endif()
 add_custom_command(OUTPUT ${DM_OVERLAY_HEADER}
-  COMMAND ${Python3_EXECUTABLE} ${DM_OVERLAY_TOOL} --repo-root ${DM_REPO_ROOT} --header ${DM_OVERLAY_HEADER}
+  COMMAND ${Python3_EXECUTABLE} ${DM_OVERLAY_TOOL} --repo-root ${DM_REPO_ROOT} --variant ${DM_OVERLAY_VARIANT} --header ${DM_OVERLAY_HEADER}
   DEPENDS ${overlay_inputs} VERBATIM)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/host_sources.cmake)
@@ -86,6 +114,12 @@ list(APPEND ANDROID_SRCS
   ${DM_GEN_DIR}/dm_touch_native_art.c)
 
 add_library(dmcore STATIC ${HOST_SRCS} ${HLE_SRCS} ${GFX_SRCS} ${LIBDEFLATE_SRCS} ${ASM_SRCS} ${ANDROID_SRCS})
+target_compile_definitions(dmcore PRIVATE $<$<CONFIG:Debug>:DM_ANDROID_PRESENT_TS_AB=1>)
+target_sources(dmcore PRIVATE $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/settings_input_probe.c>)
+target_compile_definitions(dmcore PRIVATE $<$<CONFIG:Debug>:DM_SETTINGS_INPUT_PROBE=1>)
+if(DM_DROPDOWN_DIAGNOSTIC)
+  target_compile_definitions(dmcore PRIVATE DM_DROPDOWN_DIAGNOSTIC=1)
+endif()
 list(REMOVE_DUPLICATES HOST_SRCS)
 target_include_directories(dmcore PUBLIC ${HOST} ${DM}/gfx/nvn/include ${CMAKE_CURRENT_SOURCE_DIR}/compat/include ${DM_GEN_DIR})
 target_include_directories(dmcore PUBLIC ${DM}/shared/touch)
@@ -98,7 +132,7 @@ target_link_libraries(dmcore PUBLIC dm_vulkan_engine aaudio android log m dl)
 # 命令行宿主：main.c 原样 | Command-line host: main.c as is
 add_executable(dmhost ${HOST}/main.c)
 target_link_libraries(dmhost PRIVATE -Wl,--whole-archive dmcore -Wl,--no-whole-archive)
-target_link_options(dmhost PRIVATE -Wl,--no-undefined -Wl,-z,nostart-stop-gc -Wl,--export-dynamic)   # 导出符号：崩溃回溯里 dladdr 能认出宿主函数 | export symbols: dladdr in crash backtraces can name host functions
+target_link_options(dmhost PRIVATE -Wl,--no-undefined -Wl,-z,nostart-stop-gc -Wl,--export-dynamic)
 
 # App 用的共享库：main.c 以 -Dmain=dm_main 编（同 iOS），JNI 入口 jni_android.c
 # Shared library for the App: main.c built with -Dmain=dm_main (as on iOS), JNI entry jni_android.c
@@ -111,6 +145,11 @@ target_compile_definitions(dm_app_main PRIVATE main=dm_main)
 add_library(dm SHARED $<TARGET_OBJECTS:dm_app_main> ${CMAKE_CURRENT_SOURCE_DIR}/jni_android.c ${CMAKE_CURRENT_SOURCE_DIR}/text_input_jni.c ${CMAKE_CURRENT_SOURCE_DIR}/touch_android_jni.c ${CMAKE_CURRENT_SOURCE_DIR}/overlay_validate.c ${DM_OVERLAY_HEADER})
 target_include_directories(dm PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(dm PRIVATE $<$<CONFIG:Debug>:DM_ANDROID_DEBUG_ENV=1>)
+if(DM_TESTPROBE_LAUNCH)
+  target_compile_definitions(dm PRIVATE DM_TESTPROBE_LAUNCH=1)
+  target_compile_definitions(dmcore PRIVATE DM_TESTPROBE_LAUNCH=1)
+endif()
+target_compile_definitions(dm PRIVATE $<$<CONFIG:Debug>:DM_SETTINGS_INPUT_PROBE=1>)
 target_link_libraries(dm PRIVATE -Wl,--whole-archive dmcore -Wl,--no-whole-archive android)
 target_link_options(dm PRIVATE -Wl,--no-undefined -Wl,-z,nostart-stop-gc -Wl,-Bsymbolic)   # 汇编按页寻址宿主全局（adrp + :lo12:）：库内符号就地绑定，不许被抢占 | assembly addresses host globals by page (adrp + :lo12:): symbols bind locally inside the library and cannot be preempted
 # 构建后检查库里没有 ARMv8.0 之后的指令（#293：骁龙 680 一类上是非法指令，测试机发现不了）。llvm-objdump 取 NDK 里与 clang 同目录的那个

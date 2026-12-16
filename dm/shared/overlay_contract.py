@@ -114,10 +114,36 @@ def _within(root: Path, relative: str) -> Path:
     return here / parts[-1]
 
 
-def source_fingerprint(repo_root: str | Path) -> str:
+def variant_from_environment(environ=None) -> str:
+    """Match touch_layout's opt-in without letting ambient env affect the APK."""
+    env = os.environ if environ is None else environ
+    if env.get("DM_OVERLAY_DROPDOWN_DIAGNOSTIC") == "1":
+        if env.get("DM_OVERLAY_FSR_TESTPROBE") != "1":
+            raise ContractError("dropdown diagnostic requires FSR testprobe")
+        return "dropdown-diagnostic"
+    return "fsr-testprobe" if env.get("DM_OVERLAY_FSR_TESTPROBE") == "1" else "standard"
+
+
+def validate_generation_environment(environ=None) -> str:
+    """Prevent incompatible layouts from sharing the Android probe identity."""
+    env = os.environ if environ is None else environ
+    variant = variant_from_environment(env)
+    if variant in ("fsr-testprobe", "dropdown-diagnostic") and (
+        env.get("DM_OVERLAY_NO_ICLOUD") != "1" or env.get("DM_OVERLAY_MAC")
+        or env.get("MOVIE_FFMPEG") == "1" or env.get("DM_CUSTOM_TEST_ROWS", "0") != "0"
+    ):
+        raise ContractError("FSR testprobe requires the standard Android layout environment")
+    return variant
+
+
+def source_fingerprint(repo_root: str | Path, variant: str = "standard") -> str:
+    if variant not in ("standard", "fsr-testprobe", "dropdown-diagnostic"):
+        raise ContractError("unknown overlay variant")
     root = Path(repo_root).absolute()
     _regular_info(root, directory=True)
     digest = hashlib.sha256(b"DM_OVERLAY_SOURCE_V1\0")
+    if variant != "standard":
+        digest.update(b"variant\0" + variant.encode("ascii") + b"\0")
     for relative in SOURCE_INPUTS:
         path = _within(root, relative)
         info = _regular_info(path)
@@ -334,6 +360,7 @@ def main(argv=None) -> int:
     parser.add_argument("--header", type=Path)
     parser.add_argument("--write", type=Path, action="append", default=[])
     parser.add_argument("--verify", type=Path, action="append", default=[])
+    parser.add_argument("--variant", choices=("standard", "fsr-testprobe", "dropdown-diagnostic"), default="standard")
     parser.add_argument("--inputs", action="store_true", help="print fixed repo-relative dependency paths")
     args = parser.parse_args(argv)
     if args.inputs:
@@ -341,7 +368,7 @@ def main(argv=None) -> int:
         if not (args.header or args.write or args.verify):
             return 0
     try:
-        source_sha = source_fingerprint(args.repo_root)
+        source_sha = source_fingerprint(args.repo_root, args.variant)
         if args.header:
             write_header(args.header, source_sha)
         for overlay in args.write:

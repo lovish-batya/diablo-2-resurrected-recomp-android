@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 public final class PrepareStepsTest {
     private static int checks;
     private static final String KEY = "dummy_header_key = 00112233445566778899aabbccddeeff";
+    private static final String OVERLAY = "a".repeat(64);
     private static void check(boolean value, String label) { ++checks; if (!value) throw new AssertionError(label); }
 
     private static void script(File dir, String name, String body) throws IOException {
@@ -71,7 +72,8 @@ public final class PrepareStepsTest {
         "[ -f \"$game/ExeFS/main\" ] || exit 8",
         "ls \"$game/../in\" > \"$MARKS/in-after-extract\" 2>&1",
         "printf 'DMSTAGE\\tpatch\\nDMSTAGE\\tassets\\nDMSTAGE\\toverlay\\n'",
-        "mkdir -p \"$out/android/out\"; echo p > \"$out/android/out/main\"; echo PRODUCT=t > \"$out/android/pack_info.txt\"",
+        "mkdir -p \"$out/android/out\" \"$out/android/overlay\"; echo p > \"$out/android/out/main\"; echo PRODUCT=t > \"$out/android/pack_info.txt\"",
+        "printf 'DM_OVERLAY_V1 " + OVERLAY + "\\n' > \"$out/android/overlay/overlay.manifest\"",
         "printf 'DMSTAGE\\ttranslate\\nDMSTAGE\\tfinish\\n'",
         "exit 0", "");
 
@@ -82,7 +84,7 @@ public final class PrepareStepsTest {
         "exit 0", "");
 
     private static PreparationJob job(File root, Fake tools, PreparationJob.Inputs inputs, List<String> log) {
-        return new PreparationJob(root, new GenerationStore(new File(root, "gen"), null), PrepareSteps.create(tools), inputs,
+        return new PreparationJob(root, new GenerationStore(new File(root, "gen"), null), PrepareSteps.create(tools, OVERLAY), inputs,
                 new PreparationJob.Options(0, false), (state, step, percent) -> log.add(state + ":" + step + ":" + percent));
     }
 
@@ -96,6 +98,12 @@ public final class PrepareStepsTest {
     private static String read(File f) throws IOException { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim(); }
 
     public static void main(String[] args) throws Exception {
+        check(PrepareSteps.requiredBytes(100) == (9L << 30) + 200, "estimate uses twice selected package bytes");
+        check(PreparationJob.requiredFreeSpace(PrepareSteps.requiredBytes(100)) == (9L << 30) + 200 + (64L << 20), "estimate includes runtime margin");
+        check(PrepareSteps.addPackageBytes(5, -1) == -1, "unknown package size is not treated as zero");
+        check(PrepareSteps.addPackageBytes(Long.MAX_VALUE, 1) == Long.MAX_VALUE, "package size sum saturates");
+        check(PrepareSteps.requiredBytes(Long.MAX_VALUE) == Long.MAX_VALUE, "package estimate cannot overflow");
+        check(PreparationJob.requiredFreeSpace(Long.MAX_VALUE) == Long.MAX_VALUE, "margin cannot overflow");
         File base = Files.createTempDirectory("dm-steps-test").toFile();
         try {
             File root = new File(base, "ok");
@@ -115,6 +123,31 @@ public final class PrepareStepsTest {
             check(!new File(root, "work").exists(), "work directory removed");
             check(log.contains("RUNNING:pack:11") && log.contains("RUNNING:pack:50") && log.contains("RUNNING:pack:97"), "pack stage markers become progress: " + log);
             check(new GenerationStore(new File(root, "gen"), null).current(true) != null, "installed generation verifies");
+            File original = o.generation;
+            script(tools.tools, "d2rm_android.py", PACK.replace(OVERLAY, "b".repeat(64)));
+            o = finish(job(root, tools, inputs, new ArrayList<>()));
+            check(o.state == PreparationJob.State.FAILED, "mismatched prepared overlay rejected before commit");
+            check(original.equals(new GenerationStore(new File(root, "gen"), null).current(true))
+                    && original.isDirectory(), "mismatched output leaves old generation active");
+            script(tools.tools, "d2rm_android.py", PACK.replace("DM_OVERLAY_V1", "INVALID"));
+            o = finish(job(root, tools, inputs, new ArrayList<>()));
+            check(o.state == PreparationJob.State.FAILED, "malformed prepared overlay rejected before commit");
+            check(original.equals(new GenerationStore(new File(root, "gen"), null).current(true)),
+                    "malformed output leaves old generation active");
+
+            for (long reported : new long[] {-1, 2, 8}) {
+                PreparationJob.Opener changed = new PreparationJob.Opener() {
+                    @Override public java.io.InputStream open() { return new ByteArrayInputStream(new byte[4]); }
+                    @Override public String name() { return "game.nsp"; }
+                    @Override public long length() { return reported; }
+                };
+                o = finish(job(root, tools, new PreparationJob.Inputs(keyOpener(), null, Arrays.asList(changed)), new ArrayList<>()));
+                check(o.state == PreparationJob.State.FAILED
+                        && o.message.equals(reported < 0 ? PrepareSteps.SIZE_UNKNOWN : PrepareSteps.SIZE_CHANGED),
+                        "unknown or inaccurate package size rejected: " + reported);
+                check(original.equals(new GenerationStore(new File(root, "gen"), null).current(true)),
+                        "old generation survives package size failure");
+            }
 
             // A tool-reported player message becomes the job's message; a bare failure is generic.
             File failRoot = new File(base, "fail");

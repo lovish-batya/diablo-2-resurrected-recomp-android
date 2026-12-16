@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="D2R Mobile (PoC)" tools:replace="android:label">
+        <activity android:name=".DebugScalePrepareActivity"
+            android:exported="true" android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true" />
+        <!-- DUMP excludes ordinary third-party callers; it is NOT shell-only. -->
+        <activity android:name=".DebugScaleActivity"
+            android:exported="true" android:permission="android.permission.DUMP"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:resizeableActivity="false" android:launchMode="singleTask"
+            android:excludeFromRecents="true" />
+    </application>
+</manifest>

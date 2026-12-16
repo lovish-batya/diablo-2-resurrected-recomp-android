@@ -7,10 +7,19 @@ ROMFS ?= $(or $(DM_ROMFS_SRC),$(DM_ROOT)/data/switch/3.3.94012/Update/RomFS)
 B = build
 MOVIE_PACKAGES = libavformat libavcodec libavutil libswscale
 MOVIE_TEST_FLAGS ?= -O1
-.PHONY: movie-real
+GRANNY_TEST_FLAGS ?= -O1 -g
+GRANNY_TEST_ENV = env -u DM_GRANNY_PRE -u DM_GRANNY_VERIFY -u DM_GRANNY_SELFTEST -u DM_GRANNY_PRE_MB -u DM_GRANNY_THREADS
+TACT_TEST_FLAGS ?= -O1 -g
+TACT_LIBDEFLATE = ../../third_party/libdeflate/lib/deflate_decompress.c \
+	../../third_party/libdeflate/lib/zlib_decompress.c \
+	../../third_party/libdeflate/lib/adler32.c \
+	../../third_party/libdeflate/lib/utils.c \
+	../../third_party/libdeflate/lib/arm/cpu_features.c
+.PHONY: movie-real tact-prefetch granny-budget
 # 依赖一行一个、按字母序（同 ../Makefile 的 SRC：免得加一个测试就整行冲突）；下面各条命令的先后不变
 # Dependencies one per line in alphabetical order (same as SRC in ../Makefile: so that adding one test does not conflict on the whole line); the order of the commands below is unchanged
 run: \
+	granny-budget \
 	$(B)/main.orig.bin \
 	$(B)/subsdk0.orig.bin \
 	$(B)/t_altstack \
@@ -47,6 +56,7 @@ run: \
 	$(B)/t_romfs_validate \
 	$(B)/t_rwlv \
 	$(B)/t_swkbd \
+	$(B)/t_tact_prefetch \
 	$(B)/t_target_rank \
 	$(B)/t_textbox \
 	$(B)/t_thread_leak \
@@ -93,6 +103,7 @@ run: \
 	$(B)/t_movie
 	$(B)/t_condvar
 	$(B)/t_condvar_old
+	$(B)/t_tact_prefetch
 	$(B)/t_target_rank 2>/dev/null
 	$(B)/t_hud_dead
 	$(B)/t_namegen
@@ -151,6 +162,19 @@ $(B)/t_audio_spsc_tsan: t_audio_spsc.c ../hle_audio.c ../hle.h ../dm.h | $(B)
 	clang -O1 -g -O1 -fsanitize=thread -Wno-unused-function -I.. -o $@ t_audio_spsc.c -framework AudioToolbox -framework CoreAudio -framework CoreFoundation
 $(B)/t_swkbd: t_swkbd.c ../hle_swkbd.c ../hle.h ../dm.h | $(B)
 	clang -O1 -Wno-unused-function -I.. -o $@ t_swkbd.c ../hle_swkbd.c
+$(B)/t_granny_budget: t_granny_budget.c ../hle_granny.c ../hle.h ../dm.h ../dm_port.h | $(B)
+	clang -std=gnu11 $(GRANNY_TEST_FLAGS) -Wall -Wextra -Wno-unused-function -I.. -Wl,-dead_strip -o $@ t_granny_budget.c
+granny-budget: $(B)/t_granny_budget
+	$(GRANNY_TEST_ENV) $(B)/t_granny_budget
+	$(GRANNY_TEST_ENV) $(B)/t_granny_budget init
+	$(GRANNY_TEST_ENV) $(B)/t_granny_budget init-stop
+	$(GRANNY_TEST_ENV) $(B)/t_granny_budget early-stop
+	$(GRANNY_TEST_ENV) DM_GRANNY_PRE=0 $(B)/t_granny_budget init
+	$(GRANNY_TEST_ENV) DM_GRANNY_VERIFY=1 $(B)/t_granny_budget init
+$(B)/t_tact_prefetch: t_tact_prefetch.c ../hle_tact.c ../hle.h ../dm.h ../../third_party/libdeflate/libdeflate.h $(TACT_LIBDEFLATE) | $(B)
+	clang $(TACT_TEST_FLAGS) -Wno-unused-function -Wno-deprecated-declarations -I.. -Wl,-dead_strip -o $@ t_tact_prefetch.c $(TACT_LIBDEFLATE) -lz
+tact-prefetch: $(B)/t_tact_prefetch
+	$(B)/t_tact_prefetch
 $(B)/t_movie: t_movie.c ../hle_movie.c ../hle.h ../dm.h | $(B)
 	clang -O1 -Wno-unused-function -I.. -o $@ t_movie.c ../hle_movie.c
 $(B)/t_movie_real: t_movie_real.c ../hle_movie.c ../dm_movie_decode.c ../dm_movie_decode.h ../hle.h ../dm.h | $(B)

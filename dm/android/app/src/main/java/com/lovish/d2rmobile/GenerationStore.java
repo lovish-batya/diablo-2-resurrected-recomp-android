@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -33,6 +34,7 @@ import java.util.regex.Pattern;
 final class GenerationStore {
     /** Test hook: throwing here models a process death at that boundary. */
     interface Hook { void at(String point) throws IOException; }
+    interface Warning { void warn(String message); }
 
     static final String MANIFEST = "MANIFEST.tsv";
     private static final long MANIFEST_LIMIT = 4L * 1024 * 1024;
@@ -44,30 +46,55 @@ final class GenerationStore {
 
     private final File root;
     private final Hook hook;
+    private final Warning warning;
 
     GenerationStore(File root, Hook hook) {
+        this(root, hook, null);
+    }
+
+    GenerationStore(File root, Hook hook, Warning warning) {
         this.root = root;
         this.hook = hook == null ? point -> { } : hook;
+        this.warning = warning == null ? message -> System.err.println("dm-generation: " + message) : warning;
     }
 
     private File generations() { return new File(root, "generations"); }
     private File staging() { return new File(root, "staging"); }
     private File pointer() { return new File(root, "current"); }
 
-    /** Removes unfinished staging and every generation the pointer does not name. */
+    private static String readPointer(File file) throws IOException {
+        BasicFileAttributes attributes = Files.readAttributes(
+                file.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!attributes.isRegularFile() || attributes.size() > 128)
+            throw new IOException("invalid generation pointer");
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    /** Removes unfinished work, but never discards a previously committed generation. */
     void recover() throws IOException {
         deleteTree(staging());
         deleteTree(new File(root, "current.tmp"));
-        File active = current(false);
-        if (active == null) return;
-        File[] all = generations().listFiles();
-        if (all != null) for (File g : all) if (!g.equals(active)) deleteTree(g);
+        deleteTree(new File(root, "previous.tmp"));
+    }
+
+    /** Existing or interrupted preparation must not be mistaken for a fresh install. */
+    boolean hasRecoveryData() {
+        if (Files.exists(pointer().toPath(), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(new File(root, "current.tmp").toPath(), LinkOption.NOFOLLOW_LINKS))
+            return true;
+        for (File dir : new File[] {generations(), staging()}) {
+            if (!Files.exists(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) return true;
+            File[] files = dir.listFiles();
+            if (files == null || files.length != 0) return true;
+        }
+        return false;
     }
 
     /** The active generation if it is intact (all manifest files present with the right size; deep also re-hashes). */
     File current(boolean deep) {
         try {
-            String text = new String(Files.readAllBytes(pointer().toPath()), StandardCharsets.UTF_8);
+            String text = readPointer(pointer());
             Matcher m = POINTER.matcher(text);
             if (!m.matches()) return null;
             File dir = new File(generations(), "g" + Long.parseLong(m.group(1)));
@@ -76,7 +103,7 @@ final class GenerationStore {
             if (!hex(sha256().digest(manifest)).equals(m.group(2))) return null;
             verify(dir, parse(manifest), deep);
             return dir;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | SecurityException e) {
             return null;
         }
     }
@@ -120,6 +147,8 @@ final class GenerationStore {
 
     /** Verifies the staged tree against its manifest, then switches to it atomically. */
     File commit(File staged) throws IOException {
+        File oldActive = current(false);
+        File oldPrevious = recordedPrevious();
         long id = idOf(staged.getName());
         byte[] manifest = readManifest(new File(staged, MANIFEST));
         verify(staged, parse(manifest), true);
@@ -127,7 +156,7 @@ final class GenerationStore {
         File target = new File(generations(), "g" + id);
         if (target.exists()) throw new IOException("generation exists");
         Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
-        syncDirectory(generations());
+        syncDirectory(generations(), "Could not sync generation directory.");
         hook.at("moved");
         File temporary = new File(root, "current.tmp");
         try (FileChannel out = FileChannel.open(temporary.toPath(), StandardOpenOption.CREATE,
@@ -138,12 +167,66 @@ final class GenerationStore {
         }
         hook.at("pointer-written");
         Files.move(temporary.toPath(), pointer().toPath(), StandardCopyOption.ATOMIC_MOVE);
-        syncDirectory(root);
+        syncDirectory(root, "Could not sync current generation pointer.");
         hook.at("switched");
-        File[] all = generations().listFiles();
-        if (all != null) for (File g : all) if (!g.equals(target)) deleteTree(g);
-        hook.at("old-deleted");
+        // Keep the immediate previous generation for recovery. Only a
+        // previously recorded recovery generation may be reclaimed; unknown
+        // or interrupted generations are never guessed to be disposable.
+        if (oldActive != null) {
+            try {
+                hook.at("previous-pointer");
+                byte[] previousManifest = readManifest(new File(oldActive, MANIFEST));
+                File previousTemporary = new File(root, "previous.tmp");
+                try (FileChannel out = FileChannel.open(previousTemporary.toPath(),
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                    out.write(java.nio.ByteBuffer.wrap((oldActive.getName() + "\t"
+                            + hex(sha256().digest(previousManifest)) + "\n").getBytes(StandardCharsets.UTF_8)));
+                    out.force(true);
+                }
+                Files.move(previousTemporary.toPath(), new File(root, "previous").toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                hook.at("previous-sync");
+                if (!syncDirectory(root, "Could not sync previous generation pointer; older data was retained."))
+                    return target;
+            } catch (IOException | SecurityException e) {
+                warning.warn("Could not record previous generation; older data was retained.");
+                return target;
+            }
+            if (oldPrevious != null && !oldPrevious.equals(oldActive) && !oldPrevious.equals(target)) {
+                try {
+                    hook.at("previous-cleanup");
+                    deleteTree(oldPrevious);
+                } catch (IOException | SecurityException e) {
+                    warning.warn("Could not finish older generation cleanup; some data may remain.");
+                }
+            }
+        }
         return target;
+    }
+
+    private File recordedPrevious() {
+        final String text;
+        try {
+            text = readPointer(new File(root, "previous"));
+        } catch (NoSuchFileException absent) {
+            return null;
+        } catch (IOException | SecurityException e) {
+            warning.warn("Previous generation pointer is unreadable; older data was retained.");
+            return null;
+        }
+        try {
+            Matcher m = POINTER.matcher(text);
+            if (!m.matches()) throw new IOException("invalid pointer");
+            File dir = new File(generations(), "g" + Long.parseLong(m.group(1)));
+            if (!Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) throw new IOException("missing generation");
+            byte[] manifest = readManifest(new File(dir, MANIFEST));
+            if (!hex(sha256().digest(manifest)).equals(m.group(2))) throw new IOException("invalid manifest");
+            verify(dir, parse(manifest), false);
+            return dir;
+        } catch (IOException | SecurityException e) {
+            warning.warn("Previous generation pointer is invalid; older data was retained.");
+            return null;
+        }
     }
 
     private static long idOf(String name) throws IOException {
@@ -233,9 +316,14 @@ final class GenerationStore {
     }
 
     // Best effort: not every filesystem lets a directory be opened for sync.
-    private static void syncDirectory(File dir) {
-        try (FileChannel channel = FileChannel.open(dir.toPath(), StandardOpenOption.READ)) { channel.force(true); }
-        catch (IOException | RuntimeException ignored) { }
+    private boolean syncDirectory(File dir, String message) {
+        try (FileChannel channel = FileChannel.open(dir.toPath(), StandardOpenOption.READ)) {
+            channel.force(true);
+            return true;
+        } catch (IOException | SecurityException | UnsupportedOperationException e) {
+            warning.warn(message);
+            return false;
+        }
     }
 
     /** Deletes a tree without following symbolic links. */

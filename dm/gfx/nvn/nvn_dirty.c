@@ -45,6 +45,19 @@ static _Atomic int g_live, g_live_peak;   // 在册的池数与峰值（内存�
 void nvn_dirty_stat(int *live, int *peak, int *cap) { *live = atomic_load(&g_live); *peak = atomic_load(&g_live_peak); *cap = MAX_RANGE; }
 static _Atomic int g_overflow_logged;
 static pthread_mutex_t g_slot_mu = PTHREAD_MUTEX_INITIALIZER;   // 建池 / 销池（客体线程，可能并发）互斥选槽；缺页处理路径不碰它 | Pool creation / destruction (guest threads, possibly concurrent) pick slots under a mutex; the page-fault handling path does not touch it
+// Optional allocation-path diagnostic; all fields are protected by g_slot_mu, never read by signal handlers.
+static int g_retention_diag = -1, g_retention_saturated;
+static uint64_t g_retention_bytes, g_retention_replacements;
+static void retention_note(size_t old_cap) {
+    const uint64_t bytes_per_page = 1 + sizeof(_Atomic uint64_t);
+    if (old_cap > UINT64_MAX / bytes_per_page ||
+        g_retention_bytes > UINT64_MAX - (uint64_t)old_cap * bytes_per_page) {
+        g_retention_bytes = UINT64_MAX;
+        g_retention_saturated = 1;
+    } else g_retention_bytes += (uint64_t)old_cap * bytes_per_page;
+    if (g_retention_replacements == UINT64_MAX) g_retention_saturated = 1;
+    else g_retention_replacements++;
+}
 static _Atomic uint64_t g_mp_calls, g_mp_pages, g_mp_ticks;   // 本模块的 mprotect：调用次数、覆盖页数、耗时（mach 时基，缺页路径里也安全） | This module's mprotect: call count, pages covered, time spent (mach timebase, safe in the page-fault path too)
 static void mp(uintptr_t a, size_t len, int prot) {
     uint64_t t = mach_absolute_time(); mprotect((void *)a, len, prot);
@@ -107,6 +120,14 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
     if (!inited) { inited = 1; g_pg = (uintptr_t)getpagesize(); g_shift = __builtin_ctzl(g_pg); mach_timebase_info(&g_tb); dm_fault_hook_register(on_fault); dm_guest_write_prep_register(prep_write); }
     atomic_fetch_add(&g_adds_total, 1);
     pthread_mutex_lock(&g_slot_mu);
+    int report = 0, saturated = 0, invalid_opt = 0;
+    uint64_t bytes = 0, replacements = 0;
+    if (g_retention_diag < 0) {
+        const char *opt = getenv("DM_NVN_DIRTY_RETENTION");
+        g_retention_diag = opt && strcmp(opt, "1") == 0;
+        invalid_opt = opt && *opt && !g_retention_diag && strcmp(opt, "0") != 0;
+        report = g_retention_diag; // An initial zero distinguishes no growth from a disabled diagnostic.
+    }
     int n = atomic_load(&g_nr);
     int slot = -1;
     for (int i = 0; i < n; i++) if (!atomic_load_explicit(&g_r[i].live, memory_order_acquire)) { slot = i; break; }
@@ -129,6 +150,7 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
         if (!state || !gen) die("脏页表分配失败（%zu 页）", np);
         // 旧数组不 free：信号处理里可能仍有极短暂的陈旧读者，泄漏量 = 每页 9 字节。
         // The old array is not freed: the signal handler may still have a very brief stale reader; leak = 9 bytes per page.
+        if (g_retention_diag && r->cap) { retention_note(r->cap); report = 1; }
         r->cap = np;
     } else {
         memset((void *)state, 0, np); memset((void *)gen, 0, np * sizeof *gen);
@@ -136,7 +158,12 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
     r->base = base; r->end = end; r->state = state; r->gen = gen;
     if (slot == n) atomic_store(&g_nr, n + 1);
     atomic_store_explicit(&r->live, 1, memory_order_release);
+    if (report) { bytes = g_retention_bytes; replacements = g_retention_replacements; saturated = g_retention_saturated; }
     pthread_mutex_unlock(&g_slot_mu);
+    if (invalid_opt) fprintf(stderr, "[dm] dirty-retention: invalid DM_NVN_DIRTY_RETENTION; expected 0 or 1, diagnostic disabled\n");
+    // Print outside the slot lock. Concurrent reports may arrive out of order; replacement count orders snapshots.
+    if (report) fprintf(stderr, "[dm] dirty-retention superseded_requested_bytes=%llu replacements=%llu saturated=%d (not RSS/PSS; excludes current arrays)\n",
+                        (unsigned long long)bytes, (unsigned long long)replacements, saturated);
 }
 // 池销毁：先把仍受保护的页还原成可写（池内存归还游戏后可能另作他用），再标失效
 // Pool destruction: first restore still-protected pages to writable (the pool memory may be reused for something else once returned to the game), then mark invalid

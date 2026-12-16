@@ -13,6 +13,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef DM_SETTINGS_INPUT_PROBE
+#include "settings_input_probe.h"
+#endif
 /* 待震的最高一档，取走即清（dm_drophaptic.c；宿主头文件里没有声明，iOS 也是就地声明）。
    The highest pending vibration tier, cleared when taken (dm_drophaptic.c; no host header declares it, iOS declares it in place too). */
 int dm_drop_haptic_take(void);
@@ -33,6 +36,11 @@ int dm_hud_stack_msg(const char *act, const char *arg);
 static int hud_blocked;
 static touch_event queue[256];
 static unsigned head, tail;
+#ifdef DM_SETTINGS_INPUT_PROBE
+#define DM_SP_FLUSH() do { if (tail != head) dm_settings_probe_event(DM_SP_TOUCH_DROP, tail - head); } while (0)
+#else
+#define DM_SP_FLUSH() ((void)0)
+#endif
 static int ready, focused = 1, cancel, resizing, ui_drag;
 /* 窗口 dp（整屏，dm_android_touch_resize）与游戏视图矩形 dp（相对窗口左上角，dm_android_touch_view）；width/height 是视图尺寸，也就是 dm_tc 的坐标空间。
    没收到视图矩形时视图 = 整屏。 | Window dp (whole screen, dm_android_touch_resize) and the game view rectangle in dp (from the window's top-left corner,
@@ -57,6 +65,18 @@ static unsigned seen_world, seen_mouse, seen_tab, seen_use, seen_ident, seen_lon
    without it the front end is the original controller page and keeps the navigation keys. */
 static int frontend, fe_slot = -1, fe_drag;
 static float fe_x0, fe_y0;
+#if defined(__ANDROID__)
+// A settings category transition is allowed only between touch batches. Keep
+// the queue locked until the host has finished changing its own widgets.
+int dm_android_touch_ui_change_begin(void) {
+    if (pthread_mutex_trylock(&lock)) return 0;
+    int busy = !focused || cancel || resizing || head != tail || ui_drag || fe_slot >= 0;
+    for (int i = 0; i < DM_TC_MAX_TOUCH; ++i) busy |= tc.finger[i].active;
+    if (busy) { pthread_mutex_unlock(&lock); return 0; }
+    return 1;
+}
+void dm_android_touch_ui_change_end(void) { pthread_mutex_unlock(&lock); }
+#endif
 /* 面板态的五个虚拟手柄圆钮：缺省不给（同 iOS front_ios.m navigationMode：点按 / 双击 / 拖放 / 点页签 / 面板外点按已全部替代）；DM_TOUCH_NAV_PAD=1 调试时叫回来
    The five virtual pad buttons in panel state: off by default (as iOS front_ios.m navigationMode: tap / double tap / drag / tab tap / tap outside
    the panel replace them all); DM_TOUCH_NAV_PAD=1 brings them back for debugging */
@@ -113,7 +133,7 @@ void dm_android_touch_resize(float w, float h, float l, float r, float b) {
     else { vr_x = fminf(fmaxf(vr_x,0),w); vr_y = fminf(fmaxf(vr_y,0),h); vr_w = fminf(vr_w,w-vr_x); vr_h = fminf(vr_h,h-vr_y);
            if (vr_w <= 0 || vr_h <= 0) { vr_x = vr_y = 0; vr_w = w; vr_h = h; } }
     width = vr_w; height = vr_h;
-    resizing = cancel = 1; head = tail = 0;
+    DM_SP_FLUSH(); resizing = cancel = 1; head = tail = 0;
     pthread_mutex_unlock(&lock);
 }
 void dm_android_touch_view(float x, float y, float w, float h) {
@@ -124,7 +144,7 @@ void dm_android_touch_view(float x, float y, float w, float h) {
        becomes this rectangle, and touches have its origin subtracted before they are queued (see dm_android_touch_event). */
     if (x != vr_x || y != vr_y || w != vr_w || h != vr_h) {
         vr_x = x; vr_y = y; vr_w = w; vr_h = h; width = w; height = h;
-        resizing = cancel = 1; head = tail = 0;
+        DM_SP_FLUSH(); resizing = cancel = 1; head = tail = 0;
     }
     pthread_mutex_unlock(&lock);
 }
@@ -135,20 +155,38 @@ void dm_android_touch_tablet(int tablet) {
 }
 void dm_android_touch_focus(int active) {
     pthread_mutex_lock(&lock);
+    DM_SP_FLUSH();
     focused = !!active; cancel = 1; head = tail = 0;
     pthread_mutex_unlock(&lock);
 }
 void dm_android_touch_event(int phase, int slot, float x, float y) {
-    if (phase < 0 || phase > 3 || slot < 0 || slot >= DM_TC_MAX_TOUCH || !isfinite(x) || !isfinite(y)) return;
+    if (phase < 0 || phase > 3 || slot < 0 || slot >= DM_TC_MAX_TOUCH || !isfinite(x) || !isfinite(y)) {
+#ifdef DM_SETTINGS_INPUT_PROBE
+        dm_settings_probe_event(DM_SP_TOUCH_DROP, 1);
+#endif
+        return;
+    }
     pthread_mutex_lock(&lock);
     if (focused) {
         /* 溢出只取消，绝不遗留按住的摇杆/按键。 | Overflow cancels instead of leaving a stick/key held. */
-        if (tail - head == 256) { cancel = 1; head = tail = 0; }
+        if (tail - head == 256) {
+#ifdef DM_SETTINGS_INPUT_PROBE
+            dm_settings_probe_event(DM_SP_TOUCH_DROP, tail - head + 1);
+#endif
+            cancel = 1; head = tail = 0;
+        }
         /* Java 给的是窗口 dp：减视图原点换成 dm_tc 的视图坐标；真全屏下 y 可为负（视图上方那条只有 3D 的区域，点怪 / 点地照常，界面与控件点不到）。
            Java gives window dp: subtract the view origin to get dm_tc's view coordinates; in true fullscreen y may be negative -- the 3D-only
            strip above the view, where tapping monsters / ground still works but the UI and controls cannot be hit. */
-        else { queue[tail++ % 256] = (touch_event){phase, slot, x - vr_x, y - vr_y, now_ns() / 1e9}; }
+        else { queue[tail++ % 256] = (touch_event){phase, slot, x - vr_x, y - vr_y, now_ns() / 1e9};
+#ifdef DM_SETTINGS_INPUT_PROBE
+            dm_settings_probe_event(DM_SP_TOUCH_ENQUEUE, 1);
+#endif
+        }
     }
+#ifdef DM_SETTINGS_INPUT_PROBE
+    else dm_settings_probe_event(DM_SP_TOUCH_DROP, 1);
+#endif
     pthread_mutex_unlock(&lock);
 }
 void dm_android_touch_uimsg(const char *cat, const char *act, const char *arg) {
@@ -165,10 +203,10 @@ void dm_android_touch_uimsg(const char *cat, const char *act, const char *arg) {
     nav = dm_tc_panel_mode(nav, &scene, hud_blocked);
     if (before.game != scene.game || before.panels != scene.panels) {
         ++epoch; if (before.game != scene.game) ++world;
-        cancel_locked(); head = tail = 0;
+        cancel_locked(); DM_SP_FLUSH(); head = tail = 0;
     }
     int fe = !scene.game && touch_overlay();
-    if (fe != frontend) { cancel_locked(); head = tail = 0; frontend = fe; }
+    if (fe != frontend) { cancel_locked(); DM_SP_FLUSH(); head = tail = 0; frontend = fe; }
     dm_tc_set_navigation_mode(&tc, nav);
     dm_ui_map_hold(nav != 0);   /* 同 iOS：面板开着全屏地图先让成小地图，关掉回到玩家要的那档 | as iOS: while a panel is open the full-screen map steps aside to the minimap, and after it closes it returns to what the player wants */
     dm_tc_set_joy_block(&tc, !!(dm_ui_panel_state() & DM_PS_TEXT));
@@ -349,8 +387,15 @@ void dm_android_touch_step(uint64_t guest_now, uint64_t *buttons, int32_t *lx, i
     /* 批内锁存按手指归属；滑出取消只撤销该手指，保留其他手指的快按。
        Attribute batch latches to each finger; slide cancellation revokes only that finger's quick tap. */
     uint64_t latched[DM_TC_MAX_TOUCH] = {0};
+#ifdef DM_SETTINGS_INPUT_PROBE
+    unsigned probe_dequeued = 0;
+#endif
     while (head != tail) {
         touch_event e = queue[head++ % 256];
+#ifdef DM_SETTINGS_INPUT_PROBE
+        static const enum dm_settings_probe_event events[] = {DM_SP_TOUCH_DOWN, DM_SP_TOUCH_MOVE, DM_SP_TOUCH_UP, DM_SP_TOUCH_CANCEL};
+        dm_settings_probe_event(events[e.phase], 1); ++probe_dequeued;
+#endif
         if (frontend) { fe_event_locked(&e); continue; }
         if (direct_event(&e) || (e.phase==0 && direct_begin(&e))) continue;
         dm_tc_finger *f = &tc.finger[e.slot];
@@ -438,6 +483,10 @@ void dm_android_touch_step(uint64_t guest_now, uint64_t *buttons, int32_t *lx, i
     for (int i=0;i<DM_TC_MAX_TOUCH;++i) *buttons |= latched[i];
     if (!*lx && !*ly) { *lx = tc.lx; *ly = tc.ly; }
     if (!*rx && !*ry) { *rx = tc.rx; *ry = tc.ry; }
+#ifdef DM_SETTINGS_INPUT_PROBE
+    if (probe_dequeued) dm_settings_probe_event(DM_SP_TOUCH_BATCH, 1);
+    dm_settings_probe_event(DM_SP_SAMPLE, 1);
+#endif
     pthread_mutex_unlock(&lock);
 }
 void dm_android_touch_layout(float out[DM_ANDROID_TOUCH_DRAW_FLOATS]) {

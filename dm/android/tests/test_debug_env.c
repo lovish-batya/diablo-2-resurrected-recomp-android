@@ -13,6 +13,17 @@ int main(void) {
     dm_android_debug_values out;
     const char *valid="# bounded A/B\r\nDM_3D_SCALE=0.75\r\nDM_3D_SCALE_DYN=0\r\nDM_3D_SCALE_FLOOR=0.60\r\n";
     assert(dm_android_debug_parse(valid,strlen(valid),&out));assert(out.present==7);assert(!strcmp(out.value[0],"0.75"));
+    const char *profile="DM_PUMP_TIME_PROF=1\n";
+    assert(dm_android_debug_parse(profile,strlen(profile),&out));assert(out.present==8);assert(!strcmp(out.value[3],"1"));
+    profile="DM_PUMP_TIME_PROF=0\n";
+    assert(dm_android_debug_parse(profile,strlen(profile),&out));assert(out.present==8);assert(!strcmp(out.value[3],"0"));
+    rejected("DM_PUMP_TIME_PROF=2\n");rejected("DM_PUMP_TIME_PROF=yes\n");
+    rejected("DM_PUMP_TIME_PROF=1\nDM_PUMP_TIME_PROF=0\n");
+    profile="DM_SETTINGS_INPUT_PROBE=1\n";
+    assert(dm_android_debug_parse(profile,strlen(profile),&out));assert(out.present==16);assert(!strcmp(out.value[4],"1"));
+    profile="DM_SETTINGS_INPUT_PROBE=0\n";
+    assert(dm_android_debug_parse(profile,strlen(profile),&out));assert(out.present==16);assert(!strcmp(out.value[4],"0"));
+    rejected("DM_SETTINGS_INPUT_PROBE=2\n");rejected("DM_SETTINGS_INPUT_PROBE=1\nDM_SETTINGS_INPUT_PROBE=0\n");
     rejected("DM_NVN_SYNC=0\n");rejected("PATH=/tmp\n");rejected("DM_3D_SCALE_DYN=2\n");
     rejected("DM_3D_SCALE=nan\n");rejected("DM_3D_SCALE=1e0\n");rejected("DM_3D_SCALE=1.01\n");
     rejected("DM_3D_SCALE=Inf\n");rejected("DM_3D_SCALE=0.75garbage\n");

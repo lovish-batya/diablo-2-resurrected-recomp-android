@@ -111,6 +111,44 @@ class OverlayContractTests(unittest.TestCase):
         self.assertEqual(before, header.stat().st_mtime_ns)
         self.assertIn(f'#define DM_OVERLAY_SOURCE_SHA256 "{expected}"', header.read_text())
 
+    def test_variant_identity_and_wrong_variant_rejected(self):
+        source = self.source("repo", "\n")
+        standard = contract.source_fingerprint(source)
+        probe = contract.source_fingerprint(source, "fsr-testprobe")
+        diagnostic = contract.source_fingerprint(source, "dropdown-diagnostic")
+        self.assertNotEqual(standard, probe)
+        self.assertNotEqual(probe, diagnostic)
+        self.assertEqual(contract.variant_from_environment({}), "standard")
+        self.assertEqual(contract.variant_from_environment({"DM_OVERLAY_FSR_TESTPROBE": "1"}), "fsr-testprobe")
+        self.assertEqual(contract.variant_from_environment({"DM_OVERLAY_FSR_TESTPROBE": "0"}), "standard")
+        good = {"DM_OVERLAY_FSR_TESTPROBE": "1", "DM_OVERLAY_NO_ICLOUD": "1"}
+        self.assertEqual(contract.validate_generation_environment(good), "fsr-testprobe")
+        diag = dict(good, DM_OVERLAY_DROPDOWN_DIAGNOSTIC="1")
+        self.assertEqual(contract.validate_generation_environment(diag), "dropdown-diagnostic")
+        for bad in ({"DM_OVERLAY_FSR_TESTPROBE": "1"},
+                    {"DM_OVERLAY_DROPDOWN_DIAGNOSTIC": "1", "DM_OVERLAY_NO_ICLOUD": "1"},
+                    dict(good, DM_OVERLAY_MAC="1"),
+                    dict(diag, DM_OVERLAY_MAC="1"),
+                    dict(good, MOVIE_FFMPEG="1"),
+                    dict(good, DM_CUSTOM_TEST_ROWS="2")):
+            with self.assertRaises(contract.ContractError):
+                contract.validate_generation_environment(bad)
+        with self.assertRaises(contract.ContractError):
+            contract.source_fingerprint(source, "unknown")
+        overlay = self.overlay()
+        contract.write_manifest(overlay, standard)
+        with self.assertRaisesRegex(contract.ContractError, "fingerprint mismatch"):
+            contract.verify_manifest(overlay, probe)
+        contract.write_manifest(overlay, probe)
+        with self.assertRaisesRegex(contract.ContractError, "fingerprint mismatch"):
+            contract.verify_manifest(overlay, standard)
+        header = self.root / "probe.h"
+        result = subprocess.run([sys.executable, contract.__file__, "--repo-root", str(source),
+                                 "--variant", "fsr-testprobe", "--header", str(header)],
+                                check=True, capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), probe)
+        self.assertIn(probe, header.read_text())
+
     def test_legacy_overlay_is_not_repaired(self):
         root = self.overlay()
         with self.assertRaises(FileNotFoundError):

@@ -24,6 +24,15 @@
 #include <sched.h>
 #include <unistd.h>
 #include <time.h>
+#if defined(DM_ANDROID_PRESENT_TS_AB) && defined(__ANDROID__) && !defined(__OHOS__) && !defined(NDEBUG)
+#define DM_PRESENT_TS_AB_ACTIVE 1
+#include "present_ts_ab.h"
+#endif
+#ifdef XBG_PROVENANCE_WINDOW
+#include "provenance_trigger.h"
+#include <fcntl.h>
+#include <sys/stat.h>
+#endif
 extern "C" double dm_present_period(void);
 // 错过上屏节拍的帧数（晚于「上次期望时刻 + 周期」2 ms 以上）；自适应出图档按它降档 / 试升
 // Frames that missed their display slot (more than 2 ms later than "previous desired time + period"); the adaptive present tier steps down / probes up by it
@@ -76,12 +85,27 @@ PFN_vkGetPastPresentationTimingGOOGLE pfn_get_past_timing=nullptr;
 int64_t dt_refresh_ns=0,dt_last_actual_ns=0,dt_tgt_ns=0,dt_last_shift_ns=0,dt_miss_win_start_ns=0;
 uint32_t dt_present_id=0,dt_poll_calls=0;
 int dt_miss_win=0;bool dt_shift_req=false;
-void dt_reset(){
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+present_ts_ab::Phase dt_ab;
+present_ts_ab::IdRange dt_ab_ids;
+bool dt_ab_enabled=false,dt_ab_filter=false;
+uint64_t dt_ab_serial=0;
+#endif
+void dt_reset_pll(){
     dt_last_actual_ns=0;dt_tgt_ns=0;dt_last_shift_ns=0;dt_miss_win_start_ns=0;
-    dt_present_id=0;dt_poll_calls=0;dt_miss_win=0;dt_shift_req=false;
+    dt_poll_calls=0;dt_miss_win=0;dt_shift_req=false;
+}
+void dt_reset(){
+    dt_reset_pll();dt_present_id=0;
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    dt_ab_ids.reset();
+#endif
 }
 void dt_poll_past_timing(VkSwapchainKHR sc){
     if(!display_timing_ext||!present_ts_enabled||!pfn_get_past_timing||!sc)return;
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    if(dt_ab_enabled&&!dt_ab.on)return;
+#endif
     // Periodically refresh hardware cycle duration for dynamic refresh switches (e.g. 144 Hz launcher -> 120 Hz game on resume).
     if(pfn_get_refresh_cycle&&(++dt_poll_calls%60)==0){
         VkRefreshCycleDurationGOOGLE rcd{};
@@ -94,6 +118,9 @@ void dt_poll_past_timing(VkSwapchainKHR sc){
     int64_t R=dt_refresh_ns>0?dt_refresh_ns:8333333LL;
     for(uint32_t i=0;i<count;i++){
         const auto &t=buf[i];
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+        if(dt_ab_filter&&!dt_ab_ids.contains(t.presentID))continue;
+#endif
         if(!t.actualPresentTime)continue;
         int64_t act=int64_t(t.actualPresentTime);
         dt_last_actual_ns=act;
@@ -244,6 +271,15 @@ int create_swap(){
     created_transform=cap.currentTransform;created_surface_extent=cap.currentExtent;
     vlog("Swapchain: window=%dx%d extent=%ux%u currentTransform=%u supported=%u selected=%u",ANativeWindow_getWidth(active),ANativeWindow_getHeight(active),extent.width,extent.height,unsigned(cap.currentTransform),unsigned(cap.supportedTransforms),unsigned(ci.preTransform));
     r=vkGetSwapchainImagesKHR(device,swapchain,&n,nullptr);if(r)return r;images.resize(n);r=vkGetSwapchainImagesKHR(device,swapchain,&n,images.data());if(r)return r;images.resize(n);
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    if(dt_ab_filter){
+        timespec ts{};bool ok=clock_gettime(CLOCK_MONOTONIC,&ts)==0 && ts.tv_sec>=0 && ts.tv_nsec>=0 && ts.tv_nsec<1000000000L &&
+            uint64_t(ts.tv_sec)<=(UINT64_MAX-uint64_t(ts.tv_nsec))/present_ts_ab::ns_per_second;
+        uint64_t now=ok?uint64_t(ts.tv_sec)*present_ts_ab::ns_per_second+uint64_t(ts.tv_nsec):0;
+        vlog("NVN present-ts-ab swapchain requested_images=%u actual_images=%u mono_ns=%llu present_seq=%llu",
+            ci.minImageCount,n,(unsigned long long)now,(unsigned long long)dt_ab_serial);
+    }
+#endif
 #ifndef __OHOS__
     dt_reset();dt_refresh_ns=0;
     if(display_timing_ext&&pfn_get_refresh_cycle){VkRefreshCycleDurationGOOGLE rcd{};if(pfn_get_refresh_cycle(device,swapchain,&rcd)==VK_SUCCESS)dt_refresh_ns=int64_t(rcd.refreshDuration);}
@@ -385,12 +421,52 @@ int present(void*,void*,VkImage source,VkFormat source_format,uint32_t width,uin
       if(tgt&&now>tgt+p+2000000)dm_present_late.fetch_add(1,std::memory_order_relaxed);if(next<now)next=now;if(next>now+2*p)next=now+p;tgt=next;OH_NativeWindow_NativeWindowHandleOpt(active,SET_DESIRED_PRESENT_TIMESTAMP,next);}}
 #else
     VkPresentTimeGOOGLE pt{};VkPresentTimesInfoGOOGLE pti{VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE};
-    if(display_timing_ext&&present_ts_enabled){
+    bool attach_present_ts=display_timing_ext&&present_ts_enabled;
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    bool ab_transition=false,ab_clock_failed=false,ab_period_failed=false;
+    const char *ab_event="phase-switch";
+    uint64_t ab_decision_ns=0;
+    double ab_period_s=0;
+    if(dt_ab_enabled){
+        ab_period_s=dm_present_period();
+        timespec ts{};
+        if(!present_ts_ab::fixed_60_period(ab_period_s)){
+            dt_ab_enabled=false;ab_period_failed=true;dt_reset_pll();dt_ab_ids.reset();
+        }else if(clock_gettime(CLOCK_MONOTONIC,&ts)||ts.tv_sec<0 || ts.tv_nsec<0 || ts.tv_nsec>=1000000000L ||
+           uint64_t(ts.tv_sec)>(UINT64_MAX-uint64_t(ts.tv_nsec))/present_ts_ab::ns_per_second){
+            dt_ab_enabled=false;ab_clock_failed=true;dt_reset_pll();dt_ab_ids.reset();
+        }else{
+            ab_decision_ns=uint64_t(ts.tv_sec)*present_ts_ab::ns_per_second+uint64_t(ts.tv_nsec);
+            if(!dt_ab.started)ab_event="phase-start";
+            else if(ab_decision_ns<dt_ab.last_ns)ab_event="clock-rollback";
+            ab_transition=dt_ab.update(ab_decision_ns);
+            if(ab_transition){dt_reset_pll();dt_ab_ids.reset();}
+            attach_present_ts=dt_ab.on;
+        }
+    }
+#endif
+    if(attach_present_ts){
         uint32_t pid=++dt_present_id?dt_present_id:++dt_present_id;
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+        if(dt_ab_filter)dt_ab_ids.add(pid);
+#endif
         pt={pid,dt_compute_desired()};pti.swapchainCount=1;pti.pTimes=&pt;pi.pNext=&pti;
     }
 #endif
     XTRACE_BEGIN("dm-queue-present");VkResult pr=vkQueuePresentKHR(queue,&pi);XTRACE_END();
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    if(dt_ab_filter)++dt_ab_serial;
+    if(ab_transition||ab_clock_failed||ab_period_failed){
+        timespec end{};bool end_ok=clock_gettime(CLOCK_MONOTONIC,&end)==0 && end.tv_sec>=0 && end.tv_nsec>=0 && end.tv_nsec<1000000000L &&
+            uint64_t(end.tv_sec)<=(UINT64_MAX-uint64_t(end.tv_nsec))/present_ts_ab::ns_per_second;
+        uint64_t end_ns=end_ok?uint64_t(end.tv_sec)*present_ts_ab::ns_per_second+uint64_t(end.tv_nsec):0;
+        if(ab_transition&&end_ok&&end_ns<ab_decision_ns)end_ok=false;
+        vlog("NVN present-ts-ab %s attach=%d decision_mono_ns=%llu return_mono_ns=%llu return_clock_ok=%d present_seq=%llu present_id=%u period_s=%.9f result=%d",
+            ab_clock_failed?"clock-failure-disabled":ab_period_failed?"period-changed-disabled":ab_event,int(attach_present_ts),(unsigned long long)ab_decision_ns,
+            (unsigned long long)end_ns,int(end_ok),(unsigned long long)dt_ab_serial,pt.presentID,ab_period_s,int(pr));
+        if(!end_ok){dt_ab_enabled=false;dt_reset_pll();dt_ab_ids.reset();}
+    }
+#endif
 #ifndef __OHOS__
     if(pr==VK_SUCCESS||pr==VK_SUBOPTIMAL_KHR)dt_poll_past_timing(swapchain);
 #endif
@@ -407,6 +483,43 @@ int present(void*,void*,VkImage source,VkFormat source_format,uint32_t width,uin
     return 0;
     }
 }
+    #ifdef XBG_PROVENANCE_WINDOW
+    // Called only after present() returns, so neither presenter lock is held.
+    // The working directory is established by the Android host from getFilesDir.
+    // Refuse any unexpected cwd/process rather than falling back to external data.
+    void provenance_poll_request(){
+        static bool attempted=false;
+        static std::string files;
+        if(attempted)return;
+        if(files.empty()){
+            char cwd[1024],process[256];
+            if(!getcwd(cwd,sizeof(cwd)))return;
+            int fd=open("/proc/self/cmdline",O_RDONLY|O_CLOEXEC);
+            if(fd<0)return;
+            ssize_t n=read(fd,process,sizeof(process));close(fd);
+            if(n<=0 || size_t(n)>=sizeof(process) || !memchr(process,0,size_t(n)))return;
+            if(!provenance_private_files(cwd,process,uint32_t(getuid())))return;
+            files=cwd;
+        }
+        std::string request=files+"/provenance-window.request";
+        uint64_t first=0;uint32_t count=0;char shader[17]{};
+        int loaded=provenance_load_request(request.c_str(),uint32_t(getuid()),first,count,shader);
+        if(!loaded)return;
+        attempted=true;
+        if(loaded<0){
+            vlog("NVN PROVENANCE_WINDOW invalid request");return;
+        }
+        const std::string output=files+"/provenance-window.txt";
+        int result=shader[0]?xbg_game_provenance_shader_window(output.c_str(),shader,count):
+                             xbg_game_provenance_window(output.c_str(),first,count);
+        vlog("NVN PROVENANCE_WINDOW arm result=%d mode=%s first=%llu count=%u",result,shader[0]?"shader":"ordinal",(unsigned long long)first,count);
+    }
+    int provenance_present(void *userdata,void *window,VkImage source,VkFormat format,uint32_t width,uint32_t height,const int32_t crop[4],int32_t interval){
+        int result=present(userdata,window,source,format,width,height,crop,interval);
+        if(!result)provenance_poll_request();
+        return result;
+    }
+    #endif
 }
 extern "C" void dm_android_vk_set_window(ANativeWindow *window){if(window)ANativeWindow_acquire(window);{std::lock_guard<std::mutex> l(window_mutex);if(desired)ANativeWindow_release(desired);desired=window;++generation;}window_cv.notify_all();}
 extern "C" int dm_android_vk_has_window(){return has_window(nullptr);}
@@ -466,6 +579,26 @@ extern "C" int dm_android_vk_initialize(const char *path,char *error,size_t byte
         if(!pfn_get_refresh_cycle||!pfn_get_past_timing)display_timing_ext=false;
     }
     vlog("Display timing: ext=%d enabled=%d (marker gfx-present-ts / DM_PRESENT_TS)",int(display_timing_ext),int(present_ts_enabled));
+#ifdef DM_PRESENT_TS_AB_ACTIVE
+    {
+        std::string dir=path;size_t cut=dir.find_last_of('/');
+        std::string marker=(cut==std::string::npos?dir:dir.substr(0,cut))+"/gfx-present-ts-ab";
+        auto result=present_ts_ab::read_marker(marker.c_str());
+        using present_ts_ab::MarkerStatus;
+        if(result.status==MarkerStatus::open_error)vlog("NVN present-ts-ab marker open failed errno=%d",result.open_errno);
+        if(result.read_failed)vlog("NVN present-ts-ab marker read failed errno=%d",result.read_errno);
+        if(result.close_failed)vlog("NVN present-ts-ab marker close failed errno=%d",result.close_errno);
+        if(result.status==MarkerStatus::malformed)vlog("NVN present-ts-ab marker rejected: malformed");
+        if(result.status==MarkerStatus::out_of_range)vlog("NVN present-ts-ab marker rejected: period out of range (5..3600 seconds)");
+        if(result.status==MarkerStatus::too_long)vlog("NVN present-ts-ab marker rejected: over 16 bytes");
+        uint32_t period=result.period;
+        dt_ab=present_ts_ab::Phase{};dt_ab.period_ns=uint64_t(period)*present_ts_ab::ns_per_second;
+        dt_ab_enabled=present_ts_ab::eligible(period,present_ts_enabled,display_timing_ext);
+        dt_ab_filter=dt_ab_enabled;dt_ab_ids.reset();dt_ab_serial=0;
+        if(result.status==MarkerStatus::valid)vlog("NVN present-ts-ab requested period_s=%u active=%d startup_enabled=%d extension=%d (pNext only; FIFO swapchain unchanged)",
+            period,int(dt_ab_enabled),int(present_ts_enabled),int(display_timing_ext));
+    }
+#endif
 #endif
     for(;;){
         wait_window();
@@ -494,5 +627,8 @@ extern "C" int dm_android_vk_initialize(const char *path,char *error,size_t byte
         if((r=vkCreateSemaphore(device,&sc,nullptr,&overlap_acquired)))return fail("Acquire semaphore",r);if((r=vkCreateFence(device,&fc,nullptr,&overlap_fence)))return fail("Present fence",r);}
     vlog("Present overlap=%d (marker gfx-present-overlap)",int(overlap));
     shader_path=path;dm_vk_config config{};config.size=sizeof(config);config.game.size=sizeof(config.game);config.game.physical=physical;config.game.device=device;config.game.queue=queue;config.game.queue_family=family;config.game.enabled_core=features.features;config.game.enabled_shader_draw_parameters=draw.shaderDrawParameters;config.game.fence_timeout_ns=10000000000ull;config.game.shader_directory=shader_path.c_str();config.game.present=present;config.game.log=log_message;config.game.fatal=fatal;config.sampler_mirror_clamp_to_edge=mirror;config.has_window=has_window;config.display_hz=0; // Query actual display refresh in frontend; do not guess 60 Hz.
+#ifdef XBG_PROVENANCE_WINDOW
+    config.game.present=provenance_present;
+#endif
     int status=dm_vk_initialize(&config,error,bytes);if(!status)ready=true;else cleanup_initialization();return status;
 }

@@ -1,3 +1,4 @@
+// Historical implementation: alternate camera modes are disabled by dm_cam_mode() in all builds.
 // 越肩 / 第一人称镜头（实验，缺省关）：输入换算与两个线程之间的共享状态。设计与推导见 docs/over-the-shoulder-camera.zh-CN.md。
 // 画面按透视镜头画（dm/gfx/nvn/nvn_mtl.m cam_build，只有 Metal 后端），游戏却只认原版正交画面上的点和方向。做法：不碰游戏，输入在喂给原版前换一次——
 //   透视画面上的点 → 打一条射线与某个平面求交 → 按原版正交视图投影投回原版画面上的点。两份矩阵由画面线程每帧发布（dm_cam_publish）。
@@ -5,7 +6,7 @@
 //   把这个画面方向按参照镜头的水平朝向转成世界方向（上 = 镜头正前），再投回原版画面方向、按 2:1 换回摇杆。推上 = 朝镜头前方走。
 // · 点单位（dm_world.c w_hit）：人有高度，点在身上的射线落地会落到人身后。按候选逐个换：射线交「过该单位脚底、正对射线的竖直面」，
 //   交点投回原版画面，再用原版那套身体框 / 菱形 / 选择框判命中（dm_cam_tap_for_unit）。
-// 开关：环境变量 DM_CAM=1 越肩、=2 第一人称（摇杆相对视线前后走、左右平移，不自动跟随；视线由右半屏拖动 / 转向键 / 体感转）；不设 = 关。关着或后端没发布矩阵（安卓 / 鸿蒙的 Vulkan 后端）时这里全部原样返回。
+// 历史开关 DM_CAM=1/2 已停用；所有构建均使用原版镜头。
 // Over-the-shoulder / first-person camera (experimental, off by default): input conversion and the state shared between the two threads. Design and derivation: docs/over-the-shoulder-camera.md.
 // The picture is drawn with a perspective camera (dm/gfx/nvn/nvn_mtl.m cam_build, Metal backend only), while the game only understands points and directions on the original orthographic picture. Approach: leave the game alone and convert input once before it reaches the game --
 //   a point on the perspective picture -> cast a ray and intersect it with a plane -> project back onto the original picture with the original orthographic view-projection. Both matrix sets are published every frame by the render thread (dm_cam_publish).
@@ -13,7 +14,7 @@
 //   That screen direction is rotated into a world direction by the reference camera's horizontal heading (up = straight ahead of the camera), projected back to an original-picture direction and turned back into a stick value via 2:1. Pushing up = walk towards where the camera looks.
 // - Tapping a unit (dm_world.c w_hit): units have height, so a ray through a body lands on the ground behind them. Each candidate is handled on its own: intersect the ray with the vertical plane through that unit's feet facing the ray,
 //   project the hit point back onto the original picture, then test it with the original body box / footprint diamond / selection box (dm_cam_tap_for_unit).
-// Switch: environment variable DM_CAM=1 over-the-shoulder, =2 first person (the stick walks and strafes relative to the view, no follow; the view turns by dragging on the right half / the turn buttons / sensors); unset = off. When off, or when the backend publishes no matrices (the Vulkan backend on Android / HarmonyOS), everything here returns unchanged.
+// The former DM_CAM=1/2 switch is ignored; all builds use the original view.
 #include "dm.h"
 #include "dm_port.h"
 #include "dm_cursor.h"
@@ -26,14 +27,9 @@
 #include <string.h>
 #include <time.h>
 
-// 档：自定义页「镜头视角」（dm_custom.c 键 cam，读盘与点「应用」时调 dm_cam_set_mode）随时可切；环境变量 DM_CAM 设了就以它为准、页上改不动（测试用）
-// Mode: the custom page's "Camera view" (dm_custom.c key cam, which calls dm_cam_set_mode on load and on Apply) can switch at any time; when the environment
-// variable DM_CAM is set it wins and the page cannot change it (for tests)
-static _Atomic int g_mode, g_mode_env = -1;
-int dm_cam_mode(void) {
-    int e = atomic_load(&g_mode_env);
-    if (e < 0) { const char *s = getenv("DM_CAM"); e = s ? atoi(s) : 0x100; atomic_store(&g_mode_env, e); if (e != 0x100) LOG("DM_CAM=%d：镜头档按环境变量定（1 越肩 / 2 第一人称），自定义页改不动", e); }
-    return e != 0x100 ? e : atomic_load(&g_mode); }
+// Alternate views are no longer supported in any build. Keep the public API
+// for existing callers but never let settings or environment overrides enable it.
+int dm_cam_mode(void) { return 0; }
 // 越肩档的操作风格（试验中，环境变量 DM_CAM_STYLE，缺省 0）：0 = 镜头朝摇杆方向追（xbg_cam_follow），摇杆按一次推下时的镜头定方向；
 // 1 = 原神式：镜头被人物拖着走（xbg_cam_drag）、不追摇杆，摇杆始终按此刻的镜头定方向，右半屏左右拖转镜头（touch_android.c 给触屏层 cam_orbit）
 // Over-the-shoulder control style (on trial, environment variable DM_CAM_STYLE, default 0): 0 = the camera chases the stick direction (xbg_cam_follow), and
@@ -56,7 +52,7 @@ int dm_cam_mode(void) {
 #define DM_CAM_STYLE_DEFAULT 0
 #endif
 int dm_cam_style(void) { static _Atomic int st = -1; int v = atomic_load(&st); if (v < 0) { const char *e = getenv("DM_CAM_STYLE"); v = e ? atoi(e) : DM_CAM_STYLE_DEFAULT; atomic_store(&st, v); if (v) LOG("DM_CAM_STYLE=%d：越肩档用原神式操作（镜头被拖着走、摇杆按此刻镜头、右半屏左右拖转镜头）", v); } return v; }
-void dm_cam_set_mode(int m) { if (m < 0 || m > 2) m = 0; if (atomic_exchange(&g_mode, m) != m) LOG("镜头视角 → %s（自定义页）%s", m == 1 ? "越肩" : m == 2 ? "第一人称" : "原版", atomic_load(&g_mode_env) >= 0 && atomic_load(&g_mode_env) != 0x100 ? "；环境变量 DM_CAM 设着，以它为准" : ""); }
+void dm_cam_set_mode(int m) { (void)m; }
 
 // 画面线程发布的矩阵（行向量约定：裁剪 = [x y z 1] × M）：原版正交视图投影与逆、透视视图投影与逆、人物落地点 x / z；超过 0.5 秒没更新就当镜头没开
 // Matrices published by the render thread (row-vector convention: clip = [x y z 1] * M): original orthographic view-projection and inverse, perspective view-projection and inverse, the character's ground point x / z; not refreshed for 0.5 s = camera treated as off
@@ -389,11 +385,10 @@ static int remap_one(const cam_t *c, int32_t *x, int32_t *y, float wdir[2]) {
 // takes the sum once per frame (xbg_game.cpp); a turn within the last second = sensor steering in progress, and the camera follow stands aside.
 // After a sensor turn the reference camera is re-locked: turning the phone means a new "ahead", so pushing up walks where the player now looks (turns caused
 // by the follow are not re-locked, that is the running-in-circles problem described above)
-// 体感档只看环境变量（测试开关）：镜头档可以在局中从自定义页切（dm_cam_set_mode），所以不再按启动那一刻的镜头档定；镜头关着时 dm_cam_turn 丢掉转动
-// The sensor mode only reads the environment variable (a test switch): the camera mode can be switched on the custom page mid-game (dm_cam_set_mode), so
-// this no longer depends on the camera mode at the moment of start; while the camera is off dm_cam_turn drops the turns
+// 镜头已停用：忽略体感开关，避免启动不需要的传感器。
+// The camera is disabled: ignore the sensor switch and avoid starting an unused sensor.
 // 原神式（dm_cam_style = 1）不用体感，返回 0（转镜头只靠右半屏左右拖） | The Genshin style (dm_cam_style = 1) has no sensor steering and returns 0 (the camera turns only by a horizontal drag on the right half)
-int dm_cam_sensor_mode(void) { static int m = -1; if (m < 0) { const char *e = getenv("DM_CAM_SENSOR"); m = e ? atoi(e) : 0; if (m) LOG("DM_CAM_SENSOR=%d：体感转向开（1 转手机看四周 / 2 侧倾转向）", m); } return dm_cam_style() == 1 ? 0 : m; }
+int dm_cam_sensor_mode(void) { if (dm_cam_mode() <= 0) return 0; static int m = -1; if (m < 0) { const char *e = getenv("DM_CAM_SENSOR"); m = e ? atoi(e) : 0; if (m) LOG("DM_CAM_SENSOR=%d：体感转向开（1 转手机看四周 / 2 侧倾转向）", m); } return dm_cam_style() == 1 ? 0 : m; }
 static float g_turn, g_turn_total; static double g_turn_t;
 void dm_cam_turn(float rad) { if (rad == 0 || dm_cam_mode() <= 0) return; pthread_mutex_lock(&g_mu); g_turn += rad; g_turn_total += rad; g_turn_t = now_s(); pthread_mutex_unlock(&g_mu); }
 // 俯仰（右半屏空白处上下拖，dm_touch_controls.c）：正 = 视线往上。累计值整个保留（换区域也不复位），画面线程每帧读；夹在 ±1.4 弧度，镜头里再按机位夹实际角度

@@ -38,6 +38,7 @@ Code adapted into the engine (source in this repository)
 | deko3d texture layout algorithm (fincs / devkitPro) | dm/gfx/nvn/nvn_tex.c, licence: dm/gfx/nvn/DEKO3D-LICENSE | zlib |
 | nvn.h declarations (h1k421) | dm/gfx/nvn/include/nvn.h | MIT |
 | NVN-to-Vulkan replay engine (@biglawine) and the Android app, host and touch layer (@yyan160) | dm/gfx/vulkan, dm/android | MIT, as the project |
+| AMD FidelityFX FSR 1 and Michal Drobot shader portability headers (experimental source only; not enabled in the release) | dm/gfx/vulkan/fsr1; notices in the vendored headers | MIT |
 | NVIDIA FLIP (verification only, not in the APK) | dm/third_party/flip | BSD-3-Clause |
 
 Launcher icon and setup-screen background

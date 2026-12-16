@@ -1,5 +1,160 @@
 # Change trace
 
+## 2026-12-17 — device follow-up
+
+- The release owner identifies the tested 0.3.0/code 300 candidate by SHA-256
+  `24015558e0b3287397362da23e0fd88065bddfd91868e406da076a30aca9b1af`.
+  Its v2 signature and 16 KiB alignment passed; standard overlay identity
+  matched native and both base manifests. Probe builds were disabled, and
+  focused recovery, packaging, localization and settings host tests passed.
+- After explicit reprepare on one device, the native overlay verification
+  succeeded. The user reports the upgraded game started, Custom touch/gamepad
+  categories and choice pages worked, Smoothness/Quality resolution visibility
+  and Apply passed, and the setup appearance was acceptable. This is not a
+  general recovery or cross-device validation.
+- The user reports some long labels are truncated and wants longer buttons and
+  visible selected-category and selected-choice highlights instead of
+  “currently selected” text. Whether dynamic resolution visibly changes is
+  uncertain and needs reproducible measurement; no failure or benefit is claimed.
+  FSR 1 is the top future priority, subject to the safety blocker below.
+- The FSR APK verifier was updated to require the three preserved settings
+  keys without inferring control visibility from them. It passes against the
+  tested signed APK; separate layout checks cover hidden release controls.
+  Synthetic negative cases reject missing keys and an unexpected probe marker.
+
+## 2026-12-16 — 0.3.0 preparation
+
+- Set Android version name 0.3.0 and version code 300. No 0.3.0 publication
+  is claimed here; the later device follow-up is limited to the checks above.
+- An earlier offline signed 0.3.0 APK passed signature, nondebuggable, 16 KiB
+  alignment and proprietary-content checks, with the 0.2.0 signing certificate
+  and all probe flags off. It was rejected and superseded because it lacked the
+  requested settings redesign; it is not the final release. Its generated
+  standard and item-notes base overlay manifests matched its native
+  fingerprint, but are not a deployable game bundle; all 99 setup tool
+  payloads matched 0.2.0. It was not deployed or published.
+- The release owner reports a fresh redesigned normal-release APK built
+  offline, package `com.lovish.d2rmobile` version 0.3.0/code 300, SHA-256
+  `cba178b746d021ad8b4957ccbaf9b50387bf4fa1ec38932092d4b1b1977bc7b9`.
+  Clean Gradle `assembleRelease`, build-script content screening, v2 signature
+  verification against the 0.2.0 certificate and 16 KiB zip alignment passed.
+  The earlier rejected APK remains preserved. At the time of those offline
+  checks, neither APK had been deployed or published.
+- For the fresh APK, the release owner verified NDEBUG with testprobe,
+  dropdown and provenance options off; no probe dynamic symbols/native
+  markers or compiled EASU/RCAS shader bytes; and all three hidden FSR keys
+  retained. All 99 setup runtime files matched the validated tools. The 50
+  embedded overlay source inputs and native, standard and item-notes base
+  manifest fingerprints matched
+  `1e48511d75a10ad7d2d2631c7d4115c5a63c2ddf12377ef275976e5b4e352036`;
+  base overlays are not a deployable game bundle.
+- At that time the stock FSR APK verifier failed its stale assertion that
+  `fsr_upscale` is absent; the release owner reports the corrected expectation
+  passed when applied in memory.
+- The fresh candidate was later installed over 0.2.0 with data preserved, but
+  native startup rejected the existing generation with a source fingerprint
+  mismatch or malformed-header error. The published 0.2.0 identity differs
+  from the candidate identity above; the installed generation's actual
+  private header was not inspected. The candidate is blocked. Subsequent
+  localization changes supersede the listed source identities for current
+  source. At that point, explicit reprepare was under source-only testing and
+  had not been validated on device; the subsequent one-device follow-up is
+  recorded above. No commit, tag, push or publication is claimed.
+- In the source-only recovery work, prebuilt JNI packaging remains supported
+  when the library exports the identity used by native validation and it
+  matches the current overlay sources. Older prebuilts lacking the symbol
+  require a rebuild; this is a compatibility check, not authentication.
+  Generation retention keeps the current and one app-recorded previous
+  generation, removing an older recorded previous only after a later
+  successful commit; unknown/interrupted generations are not pruned.
+- Source-only reprepare checks available space before tool preparation and at
+  job start using an estimate of twice the selected known package bytes plus
+  9 GiB and 64 MiB. Unknown sizes fail closed, overflow saturates, and changed
+  sizes abort staging. The localized recovery panel displays the estimate and
+  available space; 25 GiB is not assumed sufficient. Generation warnings are
+  sanitized, pruning is skipped after previous-pointer sync failure, and
+  imported archive/external-pack identity is checked read-only.
+- The release owner reports source-only host checks passed for generation store
+  (110), preparation job (62, including overflow), preparation steps (40),
+  runtime import, overlay contract (19), localization (575), generated/prebuilt
+  identity, Android resource linking and offline Java compilation. These were
+  source-only checks, preceding the later device follow-up.
+- Inspection of that superseded APK found no FSR probe symbols, shaders, known
+  debug markers or debug activities, while preserving the three saved FSR keys.
+  The existing `verify_fsr_probe_apk.py --enabled no --controls no` check fails its
+  outdated expectation that `fsr_upscale` is absent; the earlier checks and a
+  direct retained-key check passed. The APK's source archive retains eight
+  dormant public FSR source files, not compiled or enabled; it excludes the
+  unfinished float/proof prototype. The verifier was subsequently updated as
+  described in the device follow-up.
+- Retain the original upscaler. Experimental FSR is unavailable in the normal
+  release; the unfinished float/proof prototype is excluded from its build.
+- Production Android Custom settings integrate Graphics, Gameplay, Interface
+  and General categories, plus choice pages, without FSR controls. This
+  supersedes the earlier candidate's flat grouped layout and the preliminary
+  conclusion that category/choice pages were absent from the normal release.
+  Smoothness hides and disables 3D resolution while retaining its value; Quality
+  reveals it. Over-the-shoulder and first-person cameras remain unavailable.
+  Sharpening/upscaler code and persisted values remain retained.
+- Android setup was restyled with grouped input and package sections, a panel
+  constrained to its available width, focus and accessibility cues, and 48 dp
+  minimum package-checkbox targets. Existing strings and preparation logic
+  remain. Settings and setup source handoffs were frozen before the later
+  limited device follow-up above.
+- Settings owner reports Android NDEBUG ASan/UBSan host routing, modal and
+  FSR-value persistence tests passed, along with layout, overlay contract and
+  localization checks. Setup owner reports SDK 36 Java compilation against
+  existing debug artifacts, preparation-job, extraction and assembly tests
+  passed. These host checks do not establish device input, visuals or setup
+  flow; the Java check was not a clean full build.
+- The release owner independently passed the updated source's layout,
+  localization, overlay, NDEBUG sanitizer routing/modal/persistence, Android
+  touch quiescence, extraction, assembly, runtime import and preparation-job
+  host checks. Those checks did not use a device.
+- Earlier isolated-source checks passed for grouped/probe focus, layout
+  contracts, labels and localization generation. Android and non-Android
+  NDEBUG host tests also passed under ASan/UBSan for retaining FSR values
+  across an unrelated settings save. Those checks do not establish device
+  behavior or validate the updated release candidate.
+- FSR 1/RCAS is research, not a functional release feature. The installed
+  shadow diagnostic rejected the observed float producer on `view-format`;
+  it did not contain the newer float candidate. The unshipped float/RGBA8
+  candidate fails closed because whole-image initialization of sampled FXAA
+  input is unproven. Output-write and viewport coverage checks alone do not
+  prove input definedness. The original upscaler remains the fallback; no
+  visual or performance improvement is claimed.
+- Granny and TACT predecode now reserve staging payload before allocation,
+  including in-flight work, and retain charges through ownership and cleanup.
+  Granny releases temporary-pass capacity as part of READY publication after
+  the temporary allocations are freed;
+  TACT permits one oversized block when no other reservation exists. These
+  separate budgets are not process or GPU memory caps. Synthetic host tests,
+  including sanitizer runs, and Android source compilation are documented in
+  `dm/host/tests/README-granny-budget.md`; game equivalence and device memory
+  or performance benefit remain unmeasured.
+- Profiling work added opt-in host-pump CPU timing and Debug-only Vulkan
+  attribution for compute creation and whole-image uploads. These measurements
+  have different scopes and instrumentation overhead; they are not GPU timing
+  or evidence of an improvement. A 128 MiB vertex/index cache threshold is
+  a testprobe-only trial; the normal release threshold remains 64 MiB, and no
+  device comparison has established a benefit.
+- Graphics warm-list recovery was hardened to bound optional retained records
+  and preserve evidence on malformed input; resource errors disable persistence
+  rather than authorize repair. The warm-list notes report passing host fault
+  and sanitizer tests and an Android engine compile, not device filesystem,
+  power-loss, memory or frame-time validation. See
+  `dm/gfx/vulkan/engine/WARM_LIST_RECOVERY.md`.
+- The release owner independently passed isolated-source warm-list sanitizer,
+  pickup profiler and synthetic Granny staging-budget sanitizer regressions,
+  plus import, shell APK, tool assembly, overlay contract and touch asset
+  suites. These do not measure device memory or gameplay performance.
+- With user consent, five identified older test backup/diagnostic archives
+  were removed, freeing about 25 GiB. Original inputs and the current release
+  candidate were preserved.
+- With user approval, four identified old test-app backup ZIPs were removed
+  from the device; free space rose from 3.4 GiB to 25 GiB. The current bundle
+  and installed apps were untouched.
+
 ## 2026-12-11
 
 - Verified that the repository is on `main` and matches `origin/main` at
@@ -775,10 +930,10 @@
   `dm/i18n/dm_i18n.py --header`; this text change moves the source fingerprint
   to `f2b69a13...`, so a prepared game from an older build must be prepared
   again). `shell_apk.py --release` builds the signed APK: the signing settings
-  come from `~/.config/dm-android/release.env` (outside the repository), the
+  come   from the owner's signing configuration outside the repository, the
   build verifies that the APK carries the keystore's certificate (subject
   `CN=D2R Mobile, O=D2R Mobile`) and is not debuggable. A release keystore
-  (PKCS12, RSA 4096, valid to 2126) was created at `~/.config/dm-android/` with a
+  (PKCS12, RSA 4096, valid to 2126) was created outside the repository with a
   random password written only into `release.env`; certificate SHA-256
   `CE:5D:C2:B1:86:D2:0B:3E:E8:A2:86:3B:86:58:21:CA:57:6F:5F:84:57:48:40:36:84:4A:71:AF:E6:82:97:55`.
   The keystore and `release.env` must be backed up by the owner: losing them

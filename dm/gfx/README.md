@@ -110,6 +110,20 @@ Then recompile the host. `$DM_ROOT` defaults to `~/dm-work`.
 
 ## Tests
 
+For an opt-in dirty-tracker allocation diagnostic, set `DM_NVN_DIRTY_RETENTION=1`
+before the first pool registration. `0`, an empty value, or an absent option
+disables it; any other nonempty value emits one warning and disables it. The
+tracker prints an initial zero and an
+aggregate snapshot after each replacement, without pool addresses. Before
+saturation, sort concurrent snapshots by `replacements` (log order can differ).
+An abrupt process exit or logging failure can lose a snapshot. The requested
+bytes cover only superseded state/generation arrays, not current arrays,
+allocator overhead, RSS, PSS, or GPU memory; they are not a residency
+measurement. Superseded arrays may still have readers. `saturated=1` means at
+least one counter would have overflowed.
+The switch must be supplied through the host's supported environment mechanism;
+this does not add an Android app debug-environment allowlist entry.
+
 ```sh
 make -C dm/gfx/tests run        # graphics layer unit tests
 make -C dm/gfx/tex/tests run    # texture submodule unit tests; the real-data items need texture samples from both the Switch and PC versions, see tex/README.md
@@ -120,6 +134,7 @@ The tests in `dm/gfx/tests` compile the production code in directly and need a M
 | Test | What it checks |
 |---|---|
 | `t_nvn` | Interface layer: fetches addresses from `nvnBootstrapLoader` the way the game does, all the way through to presentation |
+| `t_dirty_retention` | Synthetic slot growth/reuse and aggregate diagnostic, including concurrent registrations; no GPU or game assets |
 | `t_builtin` | The 4 embedded compute shaders |
 | `t_refl`, `t_hmap`, `t_cover`, `t_pace`, `t_pso_skey`, `t_dirty_slots` | Reflection parsing, hash table, full-coverage proof, pacer, pipeline manifest key, dirty page tracking |
 | `t_deswz_gpu` | GPU deswizzling |

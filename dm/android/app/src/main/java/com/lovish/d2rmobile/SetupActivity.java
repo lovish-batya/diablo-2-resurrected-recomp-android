@@ -37,7 +37,7 @@ public final class SetupActivity extends Activity {
     private final List<CheckBox> boxes = new ArrayList<>();
 
     private TextView intro, keysStatus, folderStatus, packagesTitle, space, status, message;
-    private LinearLayout packageList, inputs, running;
+    private LinearLayout packageList, packageSection, inputs, running;
     private Button start, cancel, action;
     private ProgressBar progress;
 
@@ -60,15 +60,39 @@ public final class SetupActivity extends Activity {
         return b;
     }
 
+    private LinearLayout section() {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setBackground(SetupTheme.section(this));
+        int padding = SetupTheme.dp(this, 12);
+        section.setPadding(padding, padding, padding, padding);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = SetupTheme.dp(this, 12);
+        section.setLayoutParams(lp);
+        return section;
+    }
+
+    /** Limit panel width using its actual parent, including split-screen and window resizing. */
+    private final class SetupPanel extends LinearLayout {
+        SetupPanel() { super(SetupActivity.this); }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = Math.min(MeasureSpec.getSize(widthMeasureSpec), SetupTheme.dp(SetupActivity.this, 560));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.getMode(widthMeasureSpec)), heightMeasureSpec);
+        }
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout page = new LinearLayout(this);
+        LinearLayout page = new SetupPanel();
         page.setOrientation(LinearLayout.VERTICAL);
         int pad = SetupTheme.dp(this, 24);
-        page.setPadding(pad, pad, pad, pad);
         page.setBackground(SetupTheme.panel(this));
+        page.setPadding(pad, pad, pad, pad);
         TextView title = text(24, 0);
         SetupTheme.heading(this, title, 24);
+        title.setAccessibilityHeading(true);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         title.setText(R.string.dmAndroidSetupTitle);
         View rule = SetupTheme.rule(this);
@@ -83,6 +107,7 @@ public final class SetupActivity extends Activity {
 
         inputs = new LinearLayout(this);
         inputs.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout selection = section();
         Button pickKeys = button(R.string.dmAndroidSetupKeys);
         pickKeys.setOnClickListener(v -> pick(REQUEST_KEYS));
         keysStatus = text(14, 4);
@@ -95,17 +120,21 @@ public final class SetupActivity extends Activity {
         SetupTheme.heading(this, packagesTitle, 14);
         packageList = new LinearLayout(this);
         packageList.setOrientation(LinearLayout.VERTICAL);
+        packageSection = section();
+        packageSection.addView(packagesTitle);
+        packageSection.addView(packageList);
         space = text(14, 16);
         SetupTheme.dim(space);
         start = button(R.string.dmAndroidSetupStart);
         start.setOnClickListener(v -> begin());
-        for (View v : new View[] {pickKeys, keysStatus, pickFolder, folderStatus, packagesTitle, packageList, space, start}) inputs.addView(v);
+        for (View v : new View[] {pickKeys, keysStatus, pickFolder, folderStatus}) selection.addView(v);
+        for (View v : new View[] {selection, packageSection, space, start}) inputs.addView(v);
         page.addView(inputs);
 
-        running = new LinearLayout(this);
-        running.setOrientation(LinearLayout.VERTICAL);
+        running = section();
         status = text(18, 32);
         SetupTheme.heading(this, status, 18);
+        status.setAccessibilityHeading(true);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         SetupTheme.progressBar(progress);
@@ -118,6 +147,7 @@ public final class SetupActivity extends Activity {
         page.addView(running);
 
         message = text(16, 24);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         action = button(R.string.dmAndroidSetupPlay);
         action.setVisibility(View.GONE);
         page.addView(message);
@@ -134,8 +164,7 @@ public final class SetupActivity extends Activity {
         LinearLayout centre = new LinearLayout(this);
         centre.setGravity(Gravity.CENTER);
         int margin = SetupTheme.dp(this, 16);
-        int width = Math.min(getResources().getDisplayMetrics().widthPixels - 2 * margin, SetupTheme.dp(this, 560));
-        LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         panelParams.setMargins(margin, margin, margin, margin);
         centre.addView(page, panelParams);
         ScrollView scroll = new ScrollView(this);
@@ -210,7 +239,8 @@ public final class SetupActivity extends Activity {
 
     private long selectedBytes() {
         long total = 0;
-        for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) total += Math.max(0, packages.get(i).size);
+        for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked())
+            total = PrepareSteps.addPackageBytes(total, packages.get(i).size);
         return total;
     }
 
@@ -225,12 +255,17 @@ public final class SetupActivity extends Activity {
         folderStatus.setText(folderName == null ? "" : getString(R.string.dmAndroidSetupFolderSet, folderName));
         keysStatus.setVisibility(keys == null ? View.GONE : View.VISIBLE);
         folderStatus.setVisibility(folderName == null ? View.GONE : View.VISIBLE);
+        packageSection.setVisibility(folderName == null ? View.GONE : View.VISIBLE);
         packagesTitle.setVisibility(folderName == null ? View.GONE : View.VISIBLE);
         packagesTitle.setText(packages.isEmpty() ? getString(R.string.dmAndroidSetupNoPackages) : getString(R.string.dmAndroidSetupPackages, packages.size()));
-        long needed = PrepareSteps.requiredBytes(selectedBytes()), free = PrepareService.root(this).getParentFile().getUsableSpace();
-        boolean roomy = free >= needed;
+        long selected = selectedBytes();
+        long needed = PreparationJob.requiredFreeSpace(PrepareSteps.requiredBytes(selected));
+        long free = PrepareService.root(this).getParentFile().getUsableSpace();
+        boolean roomy = selected >= 0 && needed != Long.MAX_VALUE && free >= needed;
         space.setVisibility(selectedCount() == 0 ? View.GONE : View.VISIBLE);
-        space.setText(getString(R.string.dmAndroidSetupSpace, Formatter.formatFileSize(this, needed), Formatter.formatFileSize(this, free)));
+        space.setText(selected < 0 ? getString(R.string.dmAndroidSetupSizeUnknown)
+                : needed == Long.MAX_VALUE ? getString(R.string.dmAndroidSetupSpaceLow)
+                : getString(R.string.dmAndroidSetupSpace, Formatter.formatFileSize(this, needed), Formatter.formatFileSize(this, free)));
         start.setEnabled(keys != null && selectedCount() > 0 && roomy);
     }
 

@@ -16,6 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 
 final class PrepareSteps {
+    static final String SIZE_UNKNOWN = "Game package size is unavailable or too large.";
+    static final String SIZE_CHANGED = "Game package size changed.";
     /** What the steps need from the platform: how to start the embedded Python and the tools it uses. */
     interface DeviceTools {
         /** Command line that runs a script with the embedded Python. */
@@ -33,16 +35,25 @@ final class PrepareSteps {
     static final int[] PACK_START = {0, 4, 11, 29, 50, 97};
 
     /** Peak working storage: the staged packages, the extracted content and the output, plus margin for caches. */
-    static long requiredBytes(long packageBytes) { return 2 * packageBytes + (9L << 30); }
+    static long addPackageBytes(long total, long size) {
+        if (total < 0 || size < 0) return -1;
+        return total > Long.MAX_VALUE - size ? Long.MAX_VALUE : total + size;
+    }
+
+    static long requiredBytes(long packageBytes) {
+        long base = 9L << 30;
+        if (packageBytes < 0 || packageBytes > (Long.MAX_VALUE - base) / 2) return Long.MAX_VALUE;
+        return 2 * packageBytes + base;
+    }
 
     private PrepareSteps() { }
 
-    static List<PreparationJob.Step> create(DeviceTools tools) {
+    static List<PreparationJob.Step> create(DeviceTools tools, String expectedOverlay) {
         List<PreparationJob.Step> steps = new ArrayList<>();
         steps.add(new Stage());
         steps.add(new Extract(tools));
         steps.add(new Pack(tools));
-        steps.add(new Assemble(tools));
+        steps.add(new Assemble(tools, expectedOverlay));
         return steps;
     }
 
@@ -83,20 +94,28 @@ final class PrepareSteps {
             File in = new File(c.work(), "in");
             Files.createDirectories(in.toPath());
             long total = 0;
-            for (PreparationJob.Opener opener : c.packages()) total += Math.max(0, opener.length());
+            for (PreparationJob.Opener opener : c.packages()) total = addPackageBytes(total, opener.length());
+            if (total < 0 || total == Long.MAX_VALUE)
+                throw new PreparationJob.UserException(SIZE_UNKNOWN);
             long done = 0;
             int index = 0;
             byte[] buffer = new byte[1 << 20];
             for (PreparationJob.Opener opener : c.packages()) {
+                long expected = opener.length();
+                if (expected < 0) throw new PreparationJob.UserException(SIZE_UNKNOWN);
                 File target = new File(in, String.format(Locale.ROOT, "pkg%02d%s", index++, extensionOf(opener.name())));
                 try (InputStream source = opener.open(); OutputStream out = Files.newOutputStream(target.toPath())) {
                     int n;
+                    long copied = 0;
                     while ((n = source.read(buffer)) > 0) {
+                        if (n > expected - copied) throw new PreparationJob.UserException(SIZE_CHANGED);
                         out.write(buffer, 0, n);
+                        copied += n;
                         done += n;
                         c.checkCancelled();
                         if (total > 0) c.progress((int) (done * 100 / total));
                     }
+                    if (copied != expected) throw new PreparationJob.UserException(SIZE_CHANGED);
                 }
             }
         }
@@ -162,7 +181,11 @@ final class PrepareSteps {
     }
 
     static final class Assemble extends ToolStep {
-        Assemble(DeviceTools tools) { super(tools); }
+        private final String expectedOverlay;
+        Assemble(DeviceTools tools, String expectedOverlay) {
+            super(tools);
+            this.expectedOverlay = expectedOverlay;
+        }
         @Override public String name() { return "assemble"; }
 
         @Override public void run(PreparationJob.Context c) throws Exception {
@@ -175,6 +198,10 @@ final class PrepareSteps {
                 if (error[0] != null) throw new PreparationJob.UserException(error[0]);
                 throw new IOException("assembly exited with " + code);
             }
+            // Never switch away from the previous generation to an output
+            // whose generated overlay does not match this APK.
+            if (RuntimeImport.generationOverlay(c.output(), expectedOverlay) != RuntimeImport.OverlayStatus.COMPATIBLE)
+                throw new IOException("prepared overlay identity mismatch");
             // What is left of the extracted game is not part of the installation.
             GenerationStore.deleteTree(gameDir(c));
             GenerationStore.deleteTree(new File(c.work(), "pack-out"));

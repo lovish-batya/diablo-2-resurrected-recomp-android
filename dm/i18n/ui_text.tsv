@@ -78,6 +78,7 @@ dmCustomStoreBtn	背包「存放」按钮	Inventory Deposit button	Botón Deposi
 dmCustomBossPct	敌人血条百分比	Enemy health percentage	Porcentaje de vida enemiga		Porcentagem de vida do inimigo	Процент здоровья врага	적 체력 퍼센트	自定义页开关（dm_cursor.c ui_boss_pct_pump，#237）
 dmCustomEcoFps	省电模式（30 帧）	Power saver (30 fps)	Modo ahorro (30 fps)		Economia de energia (30 fps)	Экономия (30 fps)	절전 모드 (30 fps)	自定义页开关
 dmCustomFpsCap	帧率上限	FPS cap	Límite FPS		Limite FPS	Лимит FPS	FPS 제한	安卓帧率上限
+dmCustomQ3dMode	3D 模式	3D mode	Modo 3D		Modo 3D	Режим 3D	3D 모드	自定义页 3D 画质模式标题
 dmCustomQ3dSmooth	流畅优先	Smoothness first	Fluidez primero		Priorizar fluidez	Плавность важнее	부드러움 우선	自定义页「3D 画质」单选的第一项（缺省；dm_custom.c 键 q3d=0）
 dmCustomQ3dSmoothHint	自动调整 3D 清晰度以适应帧率限制	Auto-adjusts 3D resolution to the FPS cap	Ajusta la resolución 3D al límite de FPS		Ajusta a resolução 3D ao limite de FPS	Автоматически подстраивает 3D под лимит FPS	FPS 제한에 맞춰 3D 해상도 자동 조절	流畅优先下面的说明小字
 dmCustomQ3dQuality	画质优先	Quality first	Calidad primero		Priorizar qualidade	Качество важнее	화질 우선	自定义页「3D 画质」单选的第二项（q3d=1）
@@ -516,3 +517,60 @@ dmAndroidSetupCancelled	已取消准备。	Preparation was cancelled.	Se cancel�
 dmAndroidSetupChannel	游戏准备	Game preparation	Preparación del juego		Preparação do jogo	Подготовка игры	게임 준비	通知渠道名 | notification channel name
 dmAndroidSetupNoTools	此版本不含准备工具，请安装完整版本。	This build does not include the preparation tools.	Esta versión no incluye las herramientas de preparación.		Esta versão não inclui as ferramentas de preparação.	В этой сборке нет инструментов подготовки.	이 빌드에는 준비 도구가 포함되어 있지 않습니다.	安装包缺工具 | the package lacks the preparation tools
 dmAndroidSetupTimeout	系统暂停了后台任务，请重试。	Android stopped the background task. Try again.	Android detuvo la tarea en segundo plano. Reinténtalo.		O Android interrompeu a tarefa em segundo plano. Tente novamente.	Android остановил фоновую задачу. Повторите попытку.	Android가 백그라운드 작업을 중지했습니다. 다시 시도하세요.	系统超时终止 | the system's time limit ended the task
+dmCustomGroupGeneral	通用	General	General		Geral	Общие	일반	自定义页分组标题
+dmCustomGroupGameplay	游戏玩法	Gameplay	Jugabilidad		Jogabilidade	Игровой процесс	게임 플레이	自定义页分组标题
+dmCustomGroupInterface	界面与操作	Interface & Controls	Interfaz y controles		Interface e controles	Интерфейс и управление	인터페이스 및 조작	自定义页分组标题
+dmCustomGroupGraphics	画面	Graphics	Gráficos		Gráficos	Графика	그래픽	自定义页分组标题
+dmCustomFsrTitle	实验性 FSR 1 / 锐化	Experimental FSR 1 / sharpening	FSR 1 experimental / nitidez		FSR 1 experimental / nitidez	Экспериментальный FSR 1 / резкость	실험적 FSR 1 / 선명화	实验性 FSR 选项
+dmCustomFsrOption0	原版	Original	Original		Original	Оригинал	원본	实验性 FSR 选项
+dmCustomFsrOption1	无锐化	None	Sin nitidez		Sem nitidez	Без резкости	없음	实验性 FSR 选项
+dmCustomFsrOption2	低	Low	Baja		Baixa	Низкая	낮음	实验性 FSR 选项
+dmCustomFsrOption3	中	Medium	Media		Média	Средняя	중간	实验性 FSR 选项
+dmCustomFsrOption4	高	High	Alta		Alta	Высокая	높음	实验性 FSR 选项
+dmCustomFsrUpscale	实验性缩放：原版（点击切换）	Experimental upscaler: Original (tap to cycle)	Escalado experimental: Original (toca para cambiar)		Redimensionamento experimental: Original (toque para mudar)	Экспериментальное масштабирование: оригинал (нажмите для смены)	실험적 업스케일러: 원본 (탭하여 변경)	实验性 FSR 测试项
+dmCustomFsrNone	实验性 FSR 1：不锐化（点击切换）	Experimental FSR 1: no sharpening (tap to cycle)	FSR 1 experimental: sin nitidez (toca para cambiar)		FSR 1 experimental: sem nitidez (toque para mudar)	Экспериментальный FSR 1: без резкости (нажмите для смены)	실험적 FSR 1: 선명화 없음 (탭하여 변경)	实验性 FSR 测试项
+dmCustomFsrLow	实验性 FSR 1：低锐化（点击切换）	Experimental FSR 1: low sharpening (tap to cycle)	FSR 1 experimental: nitidez baja (toca para cambiar)		FSR 1 experimental: nitidez baixa (toque para mudar)	Экспериментальный FSR 1: низкая резкость (нажмите для смены)	실험적 FSR 1: 낮은 선명화 (탭하여 변경)	实验性 FSR 测试项
+dmCustomFsrMedium	实验性 FSR 1：中锐化（点击切换）	Experimental FSR 1: medium sharpening (tap to cycle)	FSR 1 experimental: nitidez media (toca para cambiar)		FSR 1 experimental: nitidez média (toque para mudar)	Экспериментальный FSR 1: средняя резкость (нажмите для смены)	실험적 FSR 1: 중간 선명화 (탭하여 변경)	实验性 FSR 测试项
+dmCustomFsrHigh	实验性 FSR 1：高锐化（点击切换）	Experimental FSR 1: high sharpening (tap to cycle)	FSR 1 experimental: nitidez alta (toca para cambiar)		FSR 1 experimental: nitidez alta (toque para mudar)	Экспериментальный FSR 1: высокая резкость (нажмите для смены)	실험적 FSR 1: 높은 선명화 (탭하여 변경)	实验性 FSR 测试项
+dmCustomFsrPending	待应用	Pending Apply	Pendiente de aplicar		Aguardando aplicação	Ожидает применения	적용 대기	实验性 FSR 状态
+dmCustomFsrWaiting	等待渲染	Waiting for rendering	Esperando renderizado		Aguardando renderização	Ожидание отрисовки	렌더링 대기	实验性 FSR 状态
+dmCustomFsrEncoded	命令已记录；效果未经验证	Commands recorded; output unverified	Comandos registrados; resultado sin verificar		Comandos registrados; resultado não verificado	Команды записаны; результат не проверен	명령 기록됨; 결과 미검증	实验性 FSR 状态
+dmCustomFsrFallback	回退至原版缩放	Original upscaler fallback	Escalado original de reserva		Redimensionamento original de reserva	Возврат к исходному масштабированию	원본 업스케일러로 대체	实验性 FSR 状态
+dmCustomFsrUnavailable	实验性 FSR 不可用	Experimental FSR unavailable	FSR experimental no disponible		FSR experimental indisponível	Экспериментальный FSR недоступен	실험적 FSR 사용 불가	实验性 FSR 状态
+dmDdpTitle	下拉测试（不保存）	Dropdown test (not saved)	Prueba de lista (no se guarda)		Teste de lista (não salvo)	Проверка списка (не сохраняется)	드롭다운 테스트 (저장 안 됨)	诊断专用
+dmDdpSentinel	测试哨兵	Test sentinel	Detector de prueba		Detector de teste	Тестовый датчик	테스트 감지	诊断专用
+dmDdpWaiting	测试尚未就绪	Test not ready	Prueba no lista		Teste não pronto	Тест не готов	테스트 준비 안 됨	诊断专用
+dmDdpSetB	设为 B	Set B	Poner B		Definir B	Задать B	B 설정	诊断专用
+dmDdpApply	测试应用	Test Apply	Probar aplicar		Testar aplicar	Проверить применение	적용 테스트	诊断专用
+dmDdpDiscard	测试放弃	Test Discard	Probar descartar		Testar descartar	Проверить отмену	취소 테스트	诊断专用
+dmDdpDefault	测试默认	Test Default	Probar predeterminado		Testar padrão	Проверить сброс	기본값 테스트	诊断专用
+dmDdpApplied	已应用	Applied	Aplicado		Aplicado	Применено	적용됨	诊断专用
+dmDdpPending	待定	Pending	Pendiente		Pendente	Ожидает	대기 중	诊断专用
+dmDdpDisplay	显示	Shown	Mostrado		Exibido	Показано	표시	诊断专用
+dmDdpOptionA	选项 A	Option A	Opción A		Opção A	Вариант A	옵션 A	诊断专用
+dmDdpOptionB	选项 B	Option B	Opción B		Opção B	Вариант B	옵션 B	诊断专用
+dmDdpOptionC	选项 C	Option C	Opción C		Opção C	Вариант C	옵션 C	诊断专用
+dmDdpOptionD	选项 D	Option D	Opción D		Opção D	Вариант D	옵션 D	诊断专用
+dmDdpOptionE	选项 E	Option E	Opción E		Opção E	Вариант E	옵션 E	诊断专用
+dmTabGameplay	游戏	Game	Juego		Jogo	Игра	게임	安卓选项页的玩法页签短标题（完整标题仍在页面内）
+dmFsrUpscaler	缩放器	Upscaler	Escalado		Redimensionamento	Масштабирование	업스케일러	FSR 选择
+dmFsrSharpness	锐化	Sharpness	Nitidez		Nitidez	Резкость	선명도	FSR 选择
+dmFsrOriginal	原版	Original	Original		Original	Оригинал	원본	FSR 选择
+dmFsrName	FSR 1	FSR 1	FSR 1		FSR 1	FSR 1	FSR 1	FSR 选择
+dmFsrLegacy20	20%（旧版）	20% (legacy)	20% (anterior)		20% (anterior)	20% (прежнее)	20% (기존)	旧版锐化值
+dmFsrClose	关闭列表	Close list	Cerrar lista		Fechar lista	Закрыть список	목록 닫기	关闭选择列表
+dmFsrPercent0	0%	0%	0%		0%	0%	0%	锐化值
+dmFsrPercent25	25%	25%	25%		25%	25%	25%	锐化值
+dmFsrPercent50	50%	50%	50%		50%	50%	50%	锐化值
+dmFsrPercent75	75%	75%	75%		75%	75%	75%	锐化值
+dmFsrPercent100	100%	100%	100%		100%	100%	100%	锐化值
+dmChoiceCurrent	当前	Current	Actual		Atual	Текущее	현재	选项页当前值
+dmAndroidUpgradeTitle	需要重新准备游戏	Game preparation needed	Hay que preparar el juego		É necessário preparar o jogo	Необходимо подготовить игру	게임을 다시 준비해야 합니다	升级恢复标题 | upgrade recovery heading
+dmAndroidUpgradeMessage	现有游戏数据与此版本不兼容或不完整。请使用自己的密钥和游戏文件重新准备。取消或准备失败不会删除现有游戏数据和存档。	Existing game data is incompatible with this version or incomplete. Prepare it again using your own keys and game files. Cancelling or a preparation failure will not delete your existing game data or saves.	Los datos existentes son incompatibles con esta versión o están incompletos. Vuelve a prepararlos con tus propias claves y archivos del juego. Cancelar o un fallo de preparación no borrará tus datos existentes ni tus partidas.		Os dados existentes são incompatíveis com esta versão ou estão incompletos. Prepare novamente com suas próprias chaves e arquivos do jogo. Cancelar ou uma falha na preparação não apagará seus dados existentes nem seus jogos salvos.	Имеющиеся данные игры несовместимы с этой версией или неполны. Подготовьте игру заново, используя свои ключи и файлы игры. При отмене или сбое подготовки имеющиеся данные и сохранения не будут удалены.	기존 게임 데이터가 이 버전과 호환되지 않거나 불완전합니다. 직접 소유한 키와 게임 파일로 다시 준비하세요. 취소하거나 준비에 실패해도 기존 게임 데이터와 저장 파일은 삭제되지 않습니다.	升级恢复说明 | upgrade recovery explanation
+dmAndroidUpgradePrepare	重新准备	Prepare again	Preparar de nuevo		Preparar novamente	Подготовить заново	다시 준비	升级恢复按钮 | upgrade recovery action
+dmAndroidSetupSizeUnknown	无法读取所选游戏文件的大小。请选择可显示大小的本地文件。	The selected game file size is unavailable. Choose a local file whose size can be read.	No se puede leer el tamaño del archivo seleccionado. Elige un archivo local cuyo tamaño se pueda leer.		Não foi possível ler o tamanho do arquivo selecionado. Escolha um arquivo local cujo tamanho possa ser lido.	Не удалось узнать размер выбранного файла. Выберите локальный файл с доступным размером.	선택한 게임 파일의 크기를 알 수 없습니다. 크기를 확인할 수 있는 로컬 파일을 선택하세요.	文件大小不可用 | package size unavailable
+dmAndroidSetupSpaceLow	可用空间不足。请返回设置查看所需和可用空间。	Not enough free storage. Return to setup to check the required and available space.	No hay suficiente espacio libre. Vuelve a la preparación para consultar el espacio necesario y disponible.		Não há espaço livre suficiente. Volte à preparação para consultar o espaço necessário e disponível.	Недостаточно свободного места. Вернитесь к настройке, чтобы проверить необходимое и доступное место.	저장 공간이 부족합니다. 설정으로 돌아가 필요한 공간과 사용 가능한 공간을 확인하세요.	空间不足 | insufficient storage
+dmAndroidUpgradeSpace	可用空间：%1$s。至少需要 %2$s 加上所选游戏文件大小的两倍。实际需求可能不同。	Available: %1$s. The estimate requires at least %2$s plus twice the selected game file sizes. Actual needs may vary.	Disponible: %1$s. La estimación requiere al menos %2$s más el doble del tamaño de los archivos seleccionados. Las necesidades reales pueden variar.		Disponível: %1$s. A estimativa exige pelo menos %2$s mais o dobro do tamanho dos arquivos selecionados. A necessidade real pode variar.	Доступно: %1$s. По оценке требуется не менее %2$s плюс двойной размер выбранных игровых файлов. Фактическая потребность может отличаться.	사용 가능: %1$s. 예상 필요 공간은 최소 %2$s에 선택한 게임 파일 크기의 두 배를 더한 양입니다. 실제 필요량은 다를 수 있습니다.	升级恢复空间估计 | upgrade storage estimate
+dmAndroidUpgradeLowSpace	可用空间低于最低估计。请先释放空间，并保留游戏文件和存档。	Available space is below the minimum estimate. Free space first, and keep your game files and saves.	El espacio disponible es inferior al mínimo estimado. Libera espacio primero y conserva tus archivos y partidas.		O espaço disponível está abaixo da estimativa mínima. Libere espaço primeiro e mantenha seus arquivos e jogos salvos.	Доступного места меньше минимальной оценки. Сначала освободите место, сохранив игровые файлы и сохранения.	사용 가능한 공간이 최소 예상량보다 적습니다. 먼저 공간을 확보하고 게임 파일과 저장 파일은 보관하세요.	升级恢复空间警告 | upgrade low storage warning
+dmAndroidSetupSizeChanged	游戏文件大小发生变化，请重新选择文件后重试。	A game file size changed. Select the files again and retry.	El tamaño de un archivo cambió. Vuelve a seleccionar los archivos e inténtalo de nuevo.		O tamanho de um arquivo mudou. Selecione os arquivos novamente e tente outra vez.	Размер игрового файла изменился. Выберите файлы заново и повторите попытку.	게임 파일 크기가 변경되었습니다. 파일을 다시 선택하고 재시도하세요.	文件大小改变 | package size changed
+dmAndroidArchiveOverlay	压缩包中的触屏资源缺失、不完整或与此版本不兼容。启动已停止。请使用与此 App 相同版本的工具重新生成完整压缩包，并自行替换 d2r-data.zip 后重试。请保留原始文件和存档。	The archive's touch resources are missing, incomplete, or incompatible with this version. Startup stopped. Recreate the complete archive with tools from the same app release, then replace d2r-data.zip yourself and retry. Keep your original files and saves.	Los recursos táctiles del archivo faltan, están incompletos o son incompatibles. Se detuvo el inicio. Vuelve a crear el archivo completo con las herramientas de la misma versión de la app; reemplaza d2r-data.zip tú mismo y reintenta. Conserva tus archivos y partidas.		Os recursos de toque do arquivo estão ausentes, incompletos ou são incompatíveis. A inicialização parou. Recrie o arquivo completo com as ferramentas da mesma versão do app, substitua d2r-data.zip você mesmo e tente novamente. Mantenha seus arquivos e jogos salvos.	Сенсорные ресурсы архива отсутствуют, неполны или несовместимы с этой версией. Запуск остановлен. Создайте полный архив заново инструментами из того же выпуска приложения, сами замените d2r-data.zip и повторите попытку. Сохраните исходные файлы и сохранения.	압축 파일의 터치 리소스가 없거나 불완전하거나 이 버전과 호환되지 않아 시작을 멈췄습니다. 앱과 같은 릴리스의 도구로 전체 압축 파일을 다시 만들고 직접 d2r-data.zip을 교체한 뒤 재시도하세요. 원본 파일과 저장 파일은 보관하세요.	压缩包覆盖层恢复 | archive overlay recovery

@@ -3,9 +3,12 @@ Validate Android imported-asset contracts with synthetic tiny files, without gam
 """
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 
@@ -22,6 +25,11 @@ strings = load('gen_strings')
 
 
 class AssetContract(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, {'DM_OVERLAY_FSR_TESTPROBE': '0', 'DM_OVERLAY_DROPDOWN_DIAGNOSTIC': '0'})
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_complete_payload_and_tamper(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); native = root / 'art'; hud = root / 'hud'; overlay = root / 'overlay'
@@ -37,13 +45,41 @@ class AssetContract(unittest.TestCase):
             (hud / 'ui.json').write_text(json.dumps(ui), encoding='utf-8')
             for name in ('ctrl_touch', 'touch_strings.tsv', 'data/.build.config', 'data/test.data'):
                 (overlay / name).write_bytes(b'synthetic-overlay')
+            fingerprint = stage.overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3])
+            stage.overlay_contract.write_manifest(overlay, fingerprint)
+            before = (overlay / 'overlay.manifest').read_bytes()
+            with mock.patch.dict(os.environ, {'DM_OVERLAY_FSR_TESTPROBE': '1'}):
+                with self.assertRaisesRegex(stage.overlay_contract.ContractError, 'fingerprint mismatch'):
+                    stage.stage(native, hud, overlay)
+            self.assertEqual((overlay / 'overlay.manifest').read_bytes(), before)
+            self.assertFalse((overlay / 'touchart').exists())
+            probe_overlay = root / 'probe'
+            shutil.copytree(overlay, probe_overlay)
+            probe_sha = stage.overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3], 'fsr-testprobe')
+            stage.overlay_contract.write_manifest(probe_overlay, probe_sha)
+            with mock.patch.dict(os.environ, {'DM_OVERLAY_FSR_TESTPROBE': '1'}):
+                stage.stage(native, hud, probe_overlay)
+                stage.overlay_contract.verify_manifest(probe_overlay, probe_sha)
+            with self.assertRaisesRegex(stage.overlay_contract.ContractError, 'fingerprint mismatch'):
+                stage.stage(native, hud, probe_overlay)
+            diag_overlay = root / 'diagnostic'
+            shutil.copytree(overlay, diag_overlay)
+            diag_sha = stage.overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3], 'dropdown-diagnostic')
+            stage.overlay_contract.write_manifest(diag_overlay, diag_sha)
+            with mock.patch.dict(os.environ, {'DM_OVERLAY_FSR_TESTPROBE': '1'}):
+                with self.assertRaisesRegex(stage.overlay_contract.ContractError, 'fingerprint mismatch'):
+                    stage.stage(native, hud, diag_overlay)
+                with mock.patch.dict(os.environ, {'DM_OVERLAY_DROPDOWN_DIAGNOSTIC': '1'}):
+                    with self.assertRaisesRegex(stage.overlay_contract.ContractError, 'fingerprint mismatch'):
+                        stage.stage(native, hud, probe_overlay)
+                    stage.stage(native, hud, diag_overlay)
+                    stage.overlay_contract.verify_manifest(diag_overlay, diag_sha)
             (hud / 'glyph.png').unlink()
             with self.assertRaisesRegex(ValueError, 'missing or unsafe HUD asset'):
                 stage.stage(native, hud, overlay)
             self.assertFalse((overlay / 'touchart').exists())
             (hud / 'glyph.png').write_bytes(b'synthetic-hud')
             stage.stage(native, hud, overlay)
-            fingerprint = stage.overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3])
             entries = stage.overlay_contract.verify_manifest(overlay, fingerprint)
             self.assertIn('touchart/dm_native_skill_8.png', entries)
             self.assertIn('hud_v4_ui/glyph.png', entries)

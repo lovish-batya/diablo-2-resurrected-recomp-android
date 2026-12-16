@@ -156,6 +156,9 @@ public final class PreparationJobTest {
         check(o.state == PreparationJob.State.FAILED && o.message.contains("folder") && !containsSecret(root, KEY), "no packages rejected, key removed");
         o = run(job(root, Arrays.asList(WRITE), inputs(), new PreparationJob.Options(Long.MAX_VALUE / 2, false), null));
         check(o.state == PreparationJob.State.FAILED && o.message.contains("storage") && !new File(root, "work").exists(), "storage preflight");
+        o = run(job(root, Arrays.asList(WRITE), inputs(), new PreparationJob.Options(Long.MAX_VALUE, false), null));
+        check(o.state == PreparationJob.State.FAILED && o.message.contains("storage") && !new File(root, "work").exists(),
+                "overflowing storage requirement fails closed");
         PreparationJob.Opener broken = () -> { throw new IOException("revoked " + KEY); };
         o = run(job(root, Arrays.asList(WRITE), new PreparationJob.Inputs(broken, null, Arrays.asList(bytes("p"))), none, null));
         check(o.state == PreparationJob.State.FAILED && !o.message.contains("00112233") && !containsSecret(root, KEY), "unreadable input is sanitized");

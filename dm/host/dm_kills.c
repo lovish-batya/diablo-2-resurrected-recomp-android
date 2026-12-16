@@ -38,6 +38,11 @@
 #include <sys/stat.h>
 #include <time.h>
 
+#if defined(__ANDROID__) && defined(DM_TESTPROBE_LAUNCH) && defined(DM_SETTINGS_INPUT_PROBE) && !defined(NDEBUG)
+#include "dm_dropdown_observer.h"
+#include "../android/settings_input_probe.h"
+#endif
+
 const char *dm_save_workdir(void);
 
 enum { K_CLS, K_SU, K_GRP };
@@ -232,6 +237,11 @@ void dm_kills_tick(uint64_t G, uint64_t player, uint8_t *main_base) {
 // show / hide the kill board; changed right in the message callback, without waiting for the next frame (no flicker). Clicks: the checkboxes, the five acts and the dropdown all send ClosePanel:TouchKB_* (not recognized by the game, a no-op)
 enum { KB_ROW_H = 188 };   // 行高，同 touch_layout.py KB_ROW_H | Row height, same as KB_ROW_H in touch_layout.py
 static _Atomic int g_kb_on, g_kb_act, g_kb_dirty = 1;
+#if defined(__ANDROID__) && defined(DM_TESTPROBE_LAUNCH) && defined(DM_SETTINGS_INPUT_PROBE) && !defined(NDEBUG)
+static int kb_dropdown_observer_enabled(void) {
+    return dm_settings_probe_configured();
+}
+#endif
 static uint64_t kb_find(uint64_t w, const char *name, int dep) {   // 按名字找控件：名字 +8、子控件数组 +0x58、个数 +0x60（同 dm_custom.c） | Find a widget by name: name +8, child widget array +0x58, count +0x60 (same as dm_custom.c)
     if (!w || dep > 12) return 0; const char *nm = *(const char **)(w + 8); if (nm && !strcmp(nm, name)) return w;
     uint64_t ch = *(uint64_t *)(w + 0x58), n = *(uint64_t *)(w + 0x60); if (!ch || n > 256) return 0;
@@ -244,7 +254,15 @@ static void kb_show(uint64_t w, int on) { const char *nm = (const char *)*(uint6
 static void kb_rect(uint64_t w, int x, int y, int h);
 static void kb_body(uint64_t w, int on) { kb_rect(w, on ? 0 : 99999, 0, -1); }   // 积分牌整页挪进 / 挪出屏幕（布局里缺省在屏外，见 touch_layout.py _kb_board） | Move the whole kill board page on / off screen (off-screen by default in the layout, see _kb_board in touch_layout.py)
 void dm_kills_on_uimsg(const char *cat, const char *act, const char *arg) {
-    if (!strcmp(cat, "DropdownListWidgetMessage")) { atomic_store(&g_kb_dirty, 1); return; }   // 下拉选了一项：重排（选了哪项由 kb_sort 读） | A dropdown item was selected: re-sort (which item was selected is read by kb_sort)
+    if (!strcmp(cat, "DropdownListWidgetMessage")) {
+#if defined(__ANDROID__) && defined(DM_TESTPROBE_LAUNCH) && defined(DM_SETTINGS_INPUT_PROBE) && !defined(NDEBUG)
+        static unsigned messages;
+        if (kb_dropdown_observer_enabled() && atomic_load(&g_kb_on) && messages < 96) {
+            ++messages; LOG("dm-dropdown-observer widget-message");
+        }
+#endif
+        atomic_store(&g_kb_dirty, 1); return;
+    }   // A dropdown item was selected: re-sort (which item is read by kb_sort)
     if (!strcmp(cat, "ChroniclePanelMessage") && !strcmp(act, "ToggleChildPanel")) { int on = !strcmp(arg, "TouchKillBoard"); atomic_store(&g_kb_on, on); atomic_store(&g_kb_dirty, 1);
         uint64_t w = kb_board(); if (w) kb_body(w, on); return; }
     if (strcmp(cat, "PanelManager") || strcmp(act, "ClosePanel") || strncmp(arg, "TouchKB_", 8)) return;
@@ -280,6 +298,34 @@ static int kb_sort(uint8_t *b, uint64_t dd) {
     const char *c = dm_str(b, "dmKbSortCount"), *f = dm_str(b, "dmKbSortFast");
     return n == strlen(c) && !memcmp(s, c, n) ? 1 : n == strlen(f) && !memcmp(s, f, n) ? 2 : 0;
 }
+#if defined(__ANDROID__) && defined(DM_TESTPROBE_LAUNCH) && defined(DM_SETTINGS_INPUT_PROBE) && !defined(NDEBUG)
+// Observe the already-existing Chronicle dropdown, not a settings control.
+// The opt-in observer only reports its recognized displayed choice and whether
+// the shared popup is visible. It does not read or modify its unknown selected
+// index, retain text/addresses, synthesize input, or access saved game data.
+static void kb_dropdown_observe(uint8_t *b, uint64_t bw) {
+    static dm_dropdown_observer observer;
+    if (!kb_dropdown_observer_enabled() || !b || (g_game_rev != 34 && g_game_rev != 35)) return;
+    uint64_t root = *(uint64_t *)(b + DA(0x2f05458));
+    uint64_t dd = bw ? kb_find(bw, "TouchKB_Sort", 0) : 0;
+    uint64_t popup = root ? kb_find(root, "DropdownListContents", 0) : 0;
+    int present = dm_widget_is(b, dd, DA(0x20baff8)) && *(uint8_t *)(dd + 0x50);
+    int open = popup && *(uint8_t *)(popup + 0x50);
+    int selection = -1;
+    if (present && dm_widget_is(b, dd + 0x718, DM_VT_TEXT)) {
+        uint64_t text = dd + 0x718;
+        const char *s = *(const char **)(text + 0x88);
+        size_t n = *(uint64_t *)(text + 0x90);
+        static const char *const keys[] = { "dmKbSortAct", "dmKbSortCount", "dmKbSortFast" };
+        if (s && n <= 64) for (int i = 0; i < 3; ++i) {
+            const char *v = dm_str(b, keys[i]);
+            if (v && strlen(v) == n && !memcmp(s, v, n)) { selection = i; break; }
+        }
+    }
+    if (dm_dropdown_observer_sample(&observer, present, open, selection))
+        LOG("dm-dropdown-observer present=%d popup=%d displayed=%d", present, open, selection);
+}
+#endif
 static void mmss(char *o, size_t cap, int ticks) { int s = (ticks + 12) / 25; snprintf(o, cap, "%d:%02d", s / 60, s % 60); }   // 游戏拍 → 分:秒（25 拍 / 秒，四舍五入） | Game ticks -> min:sec (25 ticks / second, rounded)
 static void fmt_thousands(char *o, size_t cap, long v) { char t[32]; int n = snprintf(t, sizeof t, "%ld", v), k = 0; size_t j = 0;
     for (int i = 0; i < n && j + 2 < cap; i++) { if (i && (n - i) % 3 == 0) o[j++] = ','; o[j++] = t[i]; k++; } o[j] = 0; (void)k; }
@@ -290,6 +336,9 @@ void dm_kills_ui_pump(void) {
     // moved off-screen in controller mode (the controller closes with B), put back at its layout position in touch mode
     { int dm_padmode_current(void); uint64_t root = *(uint64_t *)(b + DA(0x2f05458)), cp = root ? dm_ui_top(root, "ChroniclePanel") : 0, cx = cp ? kb_find(cp, "TouchCloseBox", 1) : 0; if (cx) kb_rect(cx, dm_padmode_current() ? 99999 : -998, 256, -1); }
     int on = atomic_load(&g_kb_on); kb_body(bw, on); if (!on) return;   // 打开编年史时那两条消息比面板挂上界面树早、回调里够不着它：这里每帧对齐一次 | When the chronicle opens, those two messages arrive before the panel is attached to the UI tree, so the callback cannot reach it: align once per frame here
+#if defined(__ANDROID__) && defined(DM_TESTPROBE_LAUNCH) && defined(DM_SETTINGS_INPUT_PROBE) && !defined(NDEBUG)
+    kb_dropdown_observe(b, bw);
+#endif
     if (!B) B = b;
     // 手柄模式：原版编年史面板的焦点不认识这一页的控件——十字键上下 = 列表滚动、左右 = 上 / 下一幕、X = 难度筛选轮换（全部 → 普通 → 噩梦 → 地狱）、Y = 排序轮换
     // Controller mode: the original Chronicle panel's focus does not know this page's widgets. D-pad up/down = scroll the list, left/right = previous / next

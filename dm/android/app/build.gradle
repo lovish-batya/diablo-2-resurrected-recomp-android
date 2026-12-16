@@ -1,14 +1,26 @@
 // 安卓 App。原生库两种来法：
 //   缺省：externalNativeBuild 用 dm/android/CMakeLists.txt 现编（要 -PdmGenDir=<由游戏文件生成的宿主表头目录>，见该文件头）；
-//   -PdmPrebuiltJni=<目录>：直接打包已编好的 <目录>/arm64-v8a/libdm.so（构建机上 CMake 不可用时）。
+//   -PdmPrebuiltJni=<目录>：使用经过覆盖层指纹核验的预编译库。
 //   -PdmAppId=<包名>：换一个包名装（与别人签名的同名包并排装来对照时用；缺省 com.lovish.d2rmobile）。
 // Android App. Two ways to get the native library:
 //   default: externalNativeBuild builds it with dm/android/CMakeLists.txt (needs -PdmGenDir=<directory of host headers generated from the game files>, see that file's header);
-//   -PdmPrebuiltJni=<dir>: package the already built <dir>/arm64-v8a/libdm.so directly (when CMake is unavailable on the build machine).
+//   -PdmPrebuiltJni=<dir>: package a prebuilt library after verifying its embedded overlay identity.
 //   -PdmAppId=<id>: install under another application id (to sit beside a same-name package signed by someone else; default com.lovish.d2rmobile).
 plugins { id 'com.android.application' }
 
 def prebuilt = project.findProperty('dmPrebuiltJni')
+def scaleProbe = project.findProperty('dmScaleProbe') == '1'
+def dropdownProbe = project.findProperty('dmDropdownProbe') == '1'
+def dropdownRiskAck = project.findProperty('dmDropdownRiskAck') == '1'
+if (scaleProbe && (project.findProperty('dmAppId') != 'com.lovish.d2rmobile.testprobe' || prebuilt)) {
+    throw new GradleException('dmScaleProbe requires exact testprobe app ID and a source-built JNI library')
+}
+if (dropdownProbe && !scaleProbe) {
+    throw new GradleException('dmDropdownProbe requires dmScaleProbe and its exact testprobe app ID')
+}
+if (dropdownProbe && !dropdownRiskAck) {
+    throw new GradleException('dmDropdownProbe requires explicit dmDropdownRiskAck=1')
+}
 
 // 启动文案取自统一中英表，生成目录只在 build 下，不入库。
 // Startup text comes from the shared table; generated resources stay under build.
@@ -17,6 +29,33 @@ def generateStartupStrings = tasks.register('generateStartupStrings', Exec) {
     inputs.files('../tools/gen_strings.py', '../../i18n/ui_text.tsv', '../../i18n/dm_i18n.py')
     outputs.dir(startupStrings)
     commandLine(project.findProperty('dmPython') ?: 'python3', '../tools/gen_strings.py', '--output', startupStrings.get().asFile)
+}
+
+// Java and native startup use the same source-fingerprint authority. Track the
+// contract's complete input list so changing any input regenerates this class.
+def dmPython = project.findProperty('dmPython') ?: 'python3'
+def overlayInputNames = providers.exec {
+    workingDir project.projectDir
+    commandLine dmPython, '../../shared/overlay_contract.py', '--inputs'
+}.standardOutput.asText.get().readLines()
+def overlayJava = layout.buildDirectory.dir('generated/overlayIdentity')
+def generateOverlayIdentity = tasks.register('generateOverlayIdentity', Exec) {
+    workingDir project.projectDir
+    inputs.files(overlayInputNames.collect { file("../../../${it}") })
+    inputs.file('../tools/gen_overlay_identity.py')
+    def output = overlayJava.map { it.file('com/lovish/d2rmobile/OverlayIdentity.java') }
+    outputs.file(output)
+    commandLine dmPython, '../tools/gen_overlay_identity.py', '--output', output.get().asFile
+}
+if (prebuilt) {
+    def verifyPrebuiltOverlay = tasks.register('verifyPrebuiltOverlay', Exec) {
+        workingDir project.projectDir
+        inputs.files(overlayInputNames.collect { file("../../../${it}") })
+        inputs.files('../tools/verify_prebuilt_overlay.py', new File(file(prebuilt), 'arm64-v8a/libdm.so'))
+        commandLine dmPython, '../tools/verify_prebuilt_overlay.py',
+                '--library', new File(file(prebuilt), 'arm64-v8a/libdm.so'), '--variant', 'standard'
+    }
+    tasks.named('preBuild').configure { dependsOn(verifyPrebuiltOverlay) }
 }
 
 // 启动图标：自适应图标资源在 app/src/main/res 里，由 tools/make_icon.py 从 assets/AppIcon1024.png 生成（改图后重跑）。
@@ -35,18 +74,32 @@ android {
         targetSdk 36
         // versionCode = 主 × 10000 + 次 × 100 + 修订；后续版本须递增。
         // versionCode = major × 10000 + minor × 100 + patch; increment it for future releases.
-        versionCode 200
-        versionName '0.2.0'
+        versionCode 300
+        versionName '0.3.0'
         ndk { abiFilters 'arm64-v8a' }
         if (!prebuilt) externalNativeBuild { cmake {
             arguments "-DDM_GEN_DIR=${project.findProperty('dmGenDir') ?: ''}"
             if (project.findProperty('dmPython')) arguments "-DPython3_EXECUTABLE=${project.property('dmPython')}"
+            if (project.findProperty('dmProvenanceWindow') == '1') arguments '-DDM_ANDROID_PROVENANCE_WINDOW=ON'
             targets 'dm'
         } }
     }
     if (!prebuilt) externalNativeBuild { cmake { path '../CMakeLists.txt'; version '3.31.6' } }
     if (prebuilt) sourceSets { main { jniLibs.srcDirs = [prebuilt] } }
-    sourceSets { main { res.srcDir(startupStrings.get().asFile) } }
+    sourceSets { main { res.srcDir(startupStrings.get().asFile); java.srcDir(overlayJava.get().asFile) } }
+    if (scaleProbe) {
+        sourceSets { debug { java.srcDir('src/scaleProbe/java'); manifest.srcFile('src/scaleProbe/AndroidManifest.xml') } }
+    }
+    buildTypes {
+        debug {
+            buildConfigField 'String', 'DM_OVERLAY_VARIANT', "\"${dropdownProbe ? 'dropdown-diagnostic' : scaleProbe ? 'fsr-testprobe' : 'standard'}\""
+            if (!prebuilt) externalNativeBuild { cmake { arguments "-DDM_TESTPROBE_LAUNCH=${scaleProbe ? 'ON' : 'OFF'}", "-DDM_DROPDOWN_DIAGNOSTIC=${dropdownProbe ? 'ON' : 'OFF'}", "-DDM_DROPDOWN_RISK_ACK=${dropdownRiskAck ? 'ON' : 'OFF'}" } }
+        }
+        release {
+            buildConfigField 'String', 'DM_OVERLAY_VARIANT', '"standard"'
+            if (!prebuilt) externalNativeBuild { cmake { arguments '-DDM_TESTPROBE_LAUNCH=OFF', '-DDM_DROPDOWN_DIAGNOSTIC=OFF' } }
+        }
+    }
     // 辅助程序（解释器启动器、hactool、翻译器等）以 lib*.so 之名随包装进 nativeLibraryDir，必须解出成文件才能运行，所以用传统打包
     // Helper executables (the interpreter launcher, hactool, the translator and others) ship as lib*.so in nativeLibraryDir and must exist as files to run, so legacy packaging
     packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/*.so'] } }
@@ -62,7 +115,7 @@ android {
     buildTypes { release { minifyEnabled false; if (releaseKey) signingConfig signingConfigs.release } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-tasks.named('preBuild').configure { dependsOn(generateStartupStrings) }
+tasks.named('preBuild').configure { dependsOn(generateStartupStrings, generateOverlayIdentity) }
 
 // 设备上准备游戏用的脚本树：与 APK 同一份源码，跟着构建打进 assets（dm-src.zip）；脚本在手机上解开后运行。
 // The script tree for the on-device game preparation: the same sources as this build, packed into assets (dm-src.zip); the scripts are unpacked and run on the phone.

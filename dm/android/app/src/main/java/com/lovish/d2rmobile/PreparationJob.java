@@ -102,6 +102,11 @@ final class PreparationJob {
 
     private static final long KEY_LIMIT = 1L << 20;
     private static final long SPACE_MARGIN = 64L << 20;
+
+    static long requiredFreeSpace(long requiredBytes) {
+        return requiredBytes < 0 || requiredBytes > Long.MAX_VALUE - SPACE_MARGIN
+                ? Long.MAX_VALUE : requiredBytes + SPACE_MARGIN;
+    }
     private static final Set<String> ACTIVE = new HashSet<>();
 
     private final File root;
@@ -176,7 +181,9 @@ final class PreparationJob {
         try {
             notifyState(State.STAGING, "inputs", 0);
             Files.createDirectories(root.toPath());
-            if (root.getUsableSpace() < options.requiredBytes + SPACE_MARGIN) throw new UserException("Not enough free storage.");
+            long required = requiredFreeSpace(options.requiredBytes);
+            if (required == Long.MAX_VALUE || root.getUsableSpace() < required)
+                throw new UserException("Not enough free storage.");
             GenerationStore.deleteTree(workRoot());
             Files.createDirectories(job.toPath());
             File secret = new File(job, "secret");

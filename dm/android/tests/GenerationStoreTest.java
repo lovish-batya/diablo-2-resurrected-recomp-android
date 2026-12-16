@@ -7,6 +7,8 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Builds fake generations in a temporary directory only. */
 public final class GenerationStoreTest {
@@ -100,13 +102,13 @@ public final class GenerationStoreTest {
     }
 
     private static void crashCases(File base) throws IOException {
-        String[] points = {"verified", "moved", "pointer-written", "switched", "old-deleted"};
+        String[] points = {"verified", "moved", "pointer-written", "switched"};
         for (String point : points) {
             File root = new File(base, "crash-" + point);
             GenerationStore good = new GenerationStore(root, null);
             File one = good.begin();
             fill(one, files("one"));
-            good.commit(one);
+            File original = good.commit(one);
             File saves = new File(base, "saves-" + point + "/slot.d2s");
             write(saves, "save".getBytes(StandardCharsets.UTF_8));
 
@@ -120,13 +122,14 @@ public final class GenerationStoreTest {
             File before = restarted.current(true);
             check(before != null, "a valid generation exists after a crash at " + point);
             String body = read(new File(before, "out/main.bin"));
-            boolean switched = point.equals("switched") || point.equals("old-deleted");
+            boolean switched = point.equals("switched");
             check(body.equals(switched ? "main two" : "main one"), "crash at " + point + " leaves exactly one whole generation: " + body);
             restarted.recover();
             File after = restarted.current(true);
             check(after != null && after.equals(before) && read(new File(after, "shaders/a/one.bin")).equals(switched ? "shader two" : "shader one"),
                     "recovery keeps the same whole generation after " + point);
-            check(new File(root, "generations").list().length == 1, "recovery leaves one generation after " + point);
+            check(original.isDirectory() && read(new File(original, "out/main.bin")).equals("main one"),
+                    "recovery retains old generation after " + point);
             check(!new File(root, "staging").exists() || new File(root, "staging").list().length == 0, "no staging left after " + point);
             check(!new File(root, "current.tmp").exists(), "no temporary pointer left after " + point);
             check(read(saves).equals("save"), "saves untouched after " + point);
@@ -137,7 +140,7 @@ public final class GenerationStoreTest {
             File installed = restarted.commit(three);
             check(read(new File(installed, "derived.tsv")).equals("derived three") && restarted.current(true).equals(installed),
                     "later preparation installs after " + point);
-            check(new File(root, "generations").list().length == 1, "old generations removed after later install at " + point);
+            check(original.isDirectory(), "old generation retained after later install at " + point);
         }
     }
 
@@ -145,8 +148,10 @@ public final class GenerationStoreTest {
         File root = new File(base, "fresh");
         GenerationStore store = new GenerationStore(root, null);
         check(store.current(true) == null, "nothing installed on a fresh root");
+        check(!store.hasRecoveryData(), "fresh root has no recovery data");
         store.recover();
         File staged = store.begin();
+        check(store.hasRecoveryData(), "interrupted staging is detected");
         fill(staged, files("one"));
         store.abort(staged);
         check(!staged.exists() && store.current(true) == null, "a cancelled job installs nothing");
@@ -162,6 +167,74 @@ public final class GenerationStoreTest {
         check(read(new File(store.current(true), "out/main.bin")).equals("main one"), "active generation survives a failed job");
         store.recover();
         check(Arrays.asList(store.current(true).getParentFile().list()).size() == 1, "recovery drops the failed job");
+        File original = store.current(true);
+        write(new File(root, "current"), "malformed".getBytes(StandardCharsets.UTF_8));
+        check(store.current(false) == null && store.hasRecoveryData(), "malformed pointer requires recovery");
+        store.recover();
+        check(original.isDirectory() && read(new File(original, "out/main.bin")).equals("main one"),
+                "recovery does not delete generation with malformed pointer");
+        write(new File(root, "current"), "x".repeat(129).getBytes(StandardCharsets.UTF_8));
+        check(store.current(false) == null && store.hasRecoveryData(), "oversized pointer requires recovery");
+        Files.delete(new File(root, "current").toPath());
+        Files.createSymbolicLink(new File(root, "current").toPath(), new File(root, "other").toPath());
+        check(store.current(false) == null && store.hasRecoveryData(), "linked pointer requires recovery");
+    }
+
+    private static void boundedRetention(File base) throws IOException {
+        File root = new File(base, "retention");
+        GenerationStore store = new GenerationStore(root, null);
+        File first = store.begin(); fill(first, files("one")); first = store.commit(first);
+        File second = store.begin(); fill(second, files("two")); second = store.commit(second);
+        check(first.exists() && second.exists(), "active and previous generations retained");
+        File unknown = new File(root, "generations/g99");
+        fill(unknown, files("unknown"));
+        File third = store.begin(); fill(third, files("three")); third = store.commit(third);
+        check(!first.exists() && second.exists() && third.exists(),
+                "later success reclaims only the recorded older recovery generation");
+        check(unknown.exists(), "unknown interrupted generation is not removed");
+        store.recover();
+        check(unknown.exists() && second.exists() && third.exists(), "recovery keeps unknown and last previous");
+
+        File interruptedRoot = new File(base, "retention-interrupted");
+        GenerationStore initial = new GenerationStore(interruptedRoot, null);
+        File a = initial.begin(); fill(a, files("one")); a = initial.commit(a);
+        File b = initial.begin(); fill(b, files("two")); b = initial.commit(b);
+        GenerationStore crashing = new GenerationStore(interruptedRoot,
+                point -> { if (point.equals("switched")) throw new Crash(point); });
+        File c = crashing.begin(); fill(c, files("three"));
+        try { crashing.commit(c); check(false, "crash after switch"); } catch (Crash expected) { }
+        new GenerationStore(interruptedRoot, null).recover();
+        check(a.exists() && b.exists(), "interrupted switch keeps both older generations");
+    }
+
+    private static void warningCases(File base) throws IOException {
+        for (String point : new String[] {"previous-pointer", "previous-sync", "previous-cleanup", "malformed"}) {
+            File root = new File(base, "warning-" + point);
+            List<String> warnings = new ArrayList<>();
+            GenerationStore good = new GenerationStore(root, null, warnings::add);
+            File one = good.begin(); fill(one, files("one")); one = good.commit(one);
+            check(warnings.isEmpty(), "missing previous pointer is normal");
+            File two = good.begin(); fill(two, files("two")); two = good.commit(two);
+            check(warnings.isEmpty(), "normal previous pointer is silent");
+            File unknown = new File(root, "generations/g99"); fill(unknown, files("unknown"));
+            if (point.equals("malformed")) write(new File(root, "previous"), "bad pointer".getBytes(StandardCharsets.UTF_8));
+            GenerationStore faulty = new GenerationStore(root,
+                    p -> { if (p.equals(point)) throw new IOException("private detail"); }, warnings::add);
+            File three = faulty.begin(); fill(three, files("three")); three = faulty.commit(three);
+            check(three.equals(faulty.current(true)), "commit succeeds after " + point);
+            check(one.isDirectory() && two.isDirectory() && unknown.isDirectory(), "older and unknown data retained after " + point);
+            check(!warnings.isEmpty(), "warning emitted for " + point);
+            for (String message : warnings) check(!message.contains("private detail") && !message.contains(root.toString()),
+                    "warning does not expose exception or path");
+        }
+        File root = new File(base, "warning-unreadable");
+        List<String> warnings = new ArrayList<>();
+        GenerationStore store = new GenerationStore(root, null, warnings::add);
+        File first = store.begin(); fill(first, files("one")); first = store.commit(first);
+        Files.createDirectory(new File(root, "previous").toPath());
+        File second = store.begin(); fill(second, files("two")); second = store.commit(second);
+        check(second.equals(store.current(true)) && first.isDirectory(), "unreadable previous preserves data");
+        check(!warnings.isEmpty(), "unreadable pointer warns");
     }
 
     public static void main(String[] args) throws IOException {
@@ -170,6 +243,8 @@ public final class GenerationStoreTest {
             tamperCases(base);
             crashCases(base);
             emptyAndCancelCases(base);
+            boundedRetention(base);
+            warningCases(base);
         } finally {
             GenerationStore.deleteTree(base);
         }

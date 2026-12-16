@@ -28,9 +28,30 @@
 //   The original game's two belt slot search rules agree for red / blue / purple: the client check passes 1 (empty columns allowed), the server item pickup passes 0 (empty columns require the autobelt bit in the item table), and autobelt is 1 for all three kinds.
 #include "hle.h"
 #include "dm_port.h"
+#include "dm_prof.h"
+#include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+// Optional lookup scopes use the existing main-thread pump profiler. Values
+// are window sums divided by 600 controller reads (us/read), not time per
+// lookup or rendered frame; pickup is gated and may not occur on every read.
+// They overlap w.potpick and world, so their sums are not additive. The same
+// scopes are also collected in the existing instruction-count mode.
+// Each interval includes slot/address resolution and errno bookkeeping, as
+// well as the guest call. A zero/absent scope does not establish a call count.
+// Preserve errno on both sides of each unchanged guest call, including if
+// profiler initialization or sampling changes it.
+#define PICK_PLAYER(dst, prof, name) do { \
+    if (prof) { \
+        int _before = errno; uint64_t _start = dm_ipf_sample(0); errno = _before; \
+        (dst) = ((uint64_t (*)(uint32_t))(b + DA(0x45f9d0)))(*(uint32_t *)(b + DA(0x2d20e4c))); \
+        int _after = errno; dm_ipf_finish(0, name, _start); errno = _after; \
+    } else { \
+        (dst) = ((uint64_t (*)(uint32_t))(b + DA(0x45f9d0)))(*(uint32_t *)(b + DA(0x2d20e4c))); \
+    } \
+} while (0)
 
 int dm_custom_get(const char *key);
 uint64_t dm_guest_frame(void);
@@ -64,10 +85,12 @@ static void pick_send(uint8_t *b, uint64_t it, uint32_t id, int x, int y, int px
 }
 
 void dm_potpick_step(uint8_t *b) {
+    int prof = 0;
+    if (b) { int saved_errno = errno; prof = dm_ipf_on(); errno = saved_errno; }
     // 掉落过滤（dm_lootfilter.c）借这个每帧入口：按难度切当前配置；测试读数（缺省不做事）
     // The loot filter (dm_lootfilter.c) borrows this per-frame entry: switches the current profile by difficulty; test readout (does nothing by default)
-    if (b) { void dm_lootfilter_pump(uint8_t *, uint64_t); void dm_lootfilter_test_dump(uint8_t *); dm_lootfilter_pump(b, ((uint64_t (*)(uint32_t))(b + DA(0x45f9d0)))(*(uint32_t *)(b + DA(0x2d20e4c)))); dm_lootfilter_test_dump(b); }
-    if (b) { void dm_autobuff_pump(uint8_t *, uint64_t); void dm_autobuff_test_drop(uint64_t); uint64_t pl = ((uint64_t (*)(uint32_t))(b + DA(0x45f9d0)))(*(uint32_t *)(b + DA(0x2d20e4c))); dm_autobuff_test_drop(pl); dm_autobuff_pump(b, pl); }   // 增益技能自动补（dm_autobuff.c）也借这个每帧入口 | buff auto-recast (dm_autobuff.c) also borrows this per-frame entry
+    if (b) { void dm_lootfilter_pump(uint8_t *, uint64_t); void dm_lootfilter_test_dump(uint8_t *); uint64_t pl; PICK_PLAYER(pl, prof, "w.player.loot"); dm_lootfilter_pump(b, pl); dm_lootfilter_test_dump(b); }
+    if (b) { void dm_autobuff_pump(uint8_t *, uint64_t); void dm_autobuff_test_drop(uint64_t); uint64_t pl; PICK_PLAYER(pl, prof, "w.player.buff"); dm_autobuff_test_drop(pl); dm_autobuff_pump(b, pl); }   // 增益技能自动补（dm_autobuff.c）也借这个每帧入口 | buff auto-recast (dm_autobuff.c) also borrows this per-frame entry
     static int env = -2; if (env == -2) { const char *e = getenv("DM_POT_PICK"); env = e ? e[0] != '0' : -1; }   // 测试强制：DM_POT_PICK=0 关 / 其余开，优先于自定义页 | Test override: DM_POT_PICK=0 off / anything else on; takes priority over the customization page
     if (!b || !(env >= 0 ? env : dm_custom_get("pot_pick"))) return;
     static uint64_t next; uint64_t fr = dm_guest_frame(); if (fr < next) return;
@@ -77,7 +100,7 @@ void dm_potpick_step(uint8_t *b) {
     // -- which directly stages "the client's judgment is stale so it fires in a burst", to see whether the server's packet receive point blocks it
     static long t_from = -1; static int t_burst; if (t_from < 0) { const char *e = getenv("DM_TEST_POTPICK_FROM"); t_from = e ? atol(e) : 0; t_burst = getenv("DM_TEST_POTPICK_BURST") != NULL; }
     if (fr < (uint64_t)t_from) return;
-    uint64_t pl = ((uint64_t (*)(uint32_t))(b + DA(0x45f9d0)))(*(uint32_t *)(b + DA(0x2d20e4c))); if (!pl) return;
+    uint64_t pl; PICK_PLAYER(pl, prof, "w.player.pick"); if (!pl) return;
     uint32_t pm = *(uint32_t *)(pl + 0xc); if (pm == 0 || pm == 17) return;   // 死亡中 / 已死 | Dying / dead
     uint64_t inv = *(uint64_t *)(pl + 0x90); if (!inv || *(uint32_t *)inv != 0x01020304 || *(uint64_t *)(inv + 0x40)) return;   // 手上有东西 | Something is held in hand
     uint64_t pp = *(uint64_t *)(pl + 0x38); if (!pp) return; int px = *(uint16_t *)(pp + 2), py = *(uint16_t *)(pp + 6);

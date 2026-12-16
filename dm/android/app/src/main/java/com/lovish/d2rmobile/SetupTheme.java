@@ -5,6 +5,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.View;
 import android.widget.Button;
@@ -17,7 +18,7 @@ import android.widget.TextView;
  * a bronze frame, stone-grey buttons. Drawn in code so the APK carries no game art.
  */
 final class SetupTheme {
-    static final int GOLD = Color.rgb(0xD2, 0xB2, 0x6C), BODY = Color.rgb(0xDD, 0xD3, 0xBA), DIM = Color.rgb(0xA0, 0x98, 0x84),
+    static final int GOLD = Color.rgb(0xD2, 0xB2, 0x6C), BODY = Color.rgb(0xDD, 0xD3, 0xBA), DIM = Color.rgb(0xC1, 0xB8, 0xA2),
             BRONZE = Color.rgb(0x7E, 0x65, 0x35), BRONZE_LIGHT = Color.rgb(0xB8, 0x95, 0x4A), ALERT = Color.rgb(0xD9, 0x6A, 0x56);
 
     private SetupTheme() {}
@@ -32,8 +33,17 @@ final class SetupTheme {
     }
 
     /** The dark translucent panel that holds the content over the background picture. */
-    static GradientDrawable panel(Context context) {
-        return box(context, Color.argb(0xDD, 0x16, 0x15, 0x14), Color.argb(0xEE, 0x0C, 0x0B, 0x0B), 2, BRONZE, 3);
+    static LayerDrawable panel(Context context) {
+        GradientDrawable outer = box(context, 0xFF3B3020, 0xFF16120E, 2, BRONZE, 2);
+        GradientDrawable inner = box(context, 0xF21A1917, 0xF20B0A09, 1, 0xFF55452C, 0);
+        LayerDrawable layers = new LayerDrawable(new GradientDrawable[] {outer, inner});
+        int inset = dp(context, 5);
+        layers.setLayerInset(1, inset, inset, inset, inset);
+        return layers;
+    }
+
+    static GradientDrawable section(Context context) {
+        return box(context, 0xAA24211C, 0xCC100F0D, 1, 0xFF55452C, 1);
     }
 
     static void heading(Context context, TextView view, float size) {
@@ -60,7 +70,7 @@ final class SetupTheme {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {-android.R.attr.state_enabled}, box(context, 0xFF2B2B2D, 0xFF202022, 2, 0xFF4A4030, 2));
         states.addState(new int[] {android.R.attr.state_pressed}, box(context, 0xFF6C6C72, 0xFF48484D, 2, BRONZE_LIGHT, 2));
-        states.addState(new int[] {android.R.attr.state_focused}, box(context, 0xFF626268, 0xFF424247, 2, BRONZE_LIGHT, 2));
+        states.addState(new int[] {android.R.attr.state_focused}, box(context, 0xFF6C6250, 0xFF494032, 3, GOLD, 2));
         states.addState(new int[0], box(context, 0xFF58585D, 0xFF38383C, 2, BRONZE, 2));
         button.setBackground(states);
         button.setTextColor(new ColorStateList(new int[][] {{-android.R.attr.state_enabled}, {}}, new int[] {0xFF6E6858, GOLD}));
@@ -72,8 +82,18 @@ final class SetupTheme {
     }
 
     static void checkBox(CheckBox box) {
+        Context context = box.getContext();
         box.setButtonTintList(ColorStateList.valueOf(GOLD));
         body(box);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {android.R.attr.state_pressed},
+                box(context, 0xFF514632, 0xFF292219, 2, BRONZE_LIGHT, 1));
+        states.addState(new int[] {android.R.attr.state_focused},
+                box(context, 0xFF514632, 0xFF292219, 2, GOLD, 1));
+        states.addState(new int[0], box(context, 0x66221F1A, 0x66110F0D, 1, 0xFF55452C, 1));
+        box.setBackground(states);
+        box.setMinHeight(dp(context, 48));
+        box.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
     }
 
     static void progressBar(ProgressBar bar) {

@@ -10,11 +10,13 @@ Install the APK, open it, and the setup screen will ask you to pick:
 - your `prod.keys` file from your phone's storage
 - the folder containing your base and update `.nsp` files
 
-Tap the Prepare button. The app will then run a foreground service with a progress notification to extract and convert your game files locally (about 15–20 minutes depending on your phone, needs about 2× the total package size plus 9 GB of free space while working, about 6.3 GB afterwards). You can cancel at any time from the notification; a cancelled or interrupted run leaves nothing behind. Once the setup finishes, the next time you open the app it goes straight into the game.
+Tap the Prepare button. The app runs a foreground service with a progress notification to extract and convert your game files locally. The free-space estimate is twice the selected package sizes plus 9 GiB and 64 MiB; actual needs can vary. You can cancel from the notification. Once setup finishes, the next time you open the app it goes straight into the game.
+
+After an update, incompatible prepared data may require selecting your original files and preparing again. The recovery flow retains existing data if preparation is cancelled or fails; do not uninstall the app to bypass recovery.
 
 The app only *reads* your keys and packages, never modifies them. After the setup, the key copy on the phone is wiped. You can delete the keys and packages from your phone afterwards to free up space.
 
-APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). The [v0.2.0 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.2.0) includes a signed APK. Locally built APKs are development builds; they use a different signing key and cannot update the released app.
+APK builds are made from source with `dm/android/tools/shell_apk.py` (see [../dm/android/device/README.md](../dm/android/device/README.md) for details). The [releases](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases) include signed APKs. Locally built APKs are development builds; they use a different signing key and cannot update the released app.
 
 **Where it stands:**
 
@@ -52,6 +54,17 @@ Overlay generator or project-owned socket artwork changes, including the shared
 code moves, change the APK's source fingerprint. Regenerate and reimport the
 complete matching pack, including its variants; older overlays are rejected.
 Back up saves before changing builds, and do not uninstall to bypass a signing mismatch.
+
+An on-device generation takes precedence over archives and legacy folders.
+For a computer-generated `d2r-data.zip`, an incompatible or damaged overlay
+requires a complete archive regenerated with the same release's tools; replace
+the archive yourself only after preserving your originals and saves. The app
+does not automatically modify that input. Legacy folder packs similarly need a
+complete matching pack. Direct developer-pushed runtime workspaces have no
+supported automatic upgrade path. Import compares metadata and overlay
+manifests, not every cached payload: if metadata remains unchanged, corruption
+in a cached file may not trigger a reimport. Native validation still stops an
+invalid overlay rather than starting the host; do not forge manifests to bypass it.
 
 ### Step 1: make the import pack on a computer
 

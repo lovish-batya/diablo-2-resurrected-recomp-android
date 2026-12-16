@@ -57,6 +57,23 @@ void xbg_wtrack_prepare(void *addr,size_t len);
 /* Default-off single-frame provenance. Exclusive new file; nullptr closes.
  * Same-thread synchronous cfg.present callback only; no Session/window locks. */
 int xbg_game_provenance(const char *path);
+#ifdef XBG_PROVENANCE_WINDOW
+/* Debug-only, opt-in variant of the above. start is a 1-based backend draw
+ * invocation ordinal and count is 1..64. Only nonempty invocations with a
+ * nonnegative first count; validation can fail or skip a GPU draw afterward.
+ * The trace is an event slice, not a whole frame or a GPU execution trace.
+ * STOP windowComplete=1 requires all requested ordinals and normal closure;
+ * frameComplete is always 0. Missing/malformed STOP means incomplete.
+ * Same callback/thread/locking and exclusive-file contract as provenance.
+ * Returns 0, -1 for invalid arguments/timing/busy, -2 for file/IO failure. */
+int xbg_game_provenance_window(const char *path,uint64_t start,uint32_t count);
+/* Same contract, but starts at the first eligible invocation whose bound
+ * fragment control key is exactly 16 lowercase hex characters. Searches at
+ * most 100,000 invocations; records that invocation and up to count-1 more.
+ * A match is CPU state, not evidence that the draw reached or completed GPU.
+ * STOP matched/searchComplete and windowComplete must all be checked. */
+int xbg_game_provenance_shader_window(const char *path,const char *key,uint32_t count);
+#endif
 int xbg_game_capture_frame(const char *directory,uint64_t frame);
 /* Default-off CPU-side elapsed profiling, not GPU timestamps. Before nnMain,
  * after initialize: first_frame is 1-based; count 1..120. No config ABI change.

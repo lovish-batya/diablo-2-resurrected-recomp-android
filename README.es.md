@@ -1,6 +1,6 @@
 # D2R Mobile
 
-> **Acerca de esta rama.** Este repositorio es una continuación independiente, solo para Android, de la rama de Android de [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **basada en la versión 2.3.8 de ese proyecto**. El motor del juego, la capa de gráficos NVN-a-Vulkan, los controles táctiles y casi todo el trabajo de jugabilidad pertenecen a los autores de la rama original y sus colaboradores (consulta [Agradecimientos](#agradecimientos)); esta rama mantiene ese trabajo bajo la misma licencia MIT y toma su propio camino en el empaquetamiento. Las versiones se reinician en **0.1.0** aquí; la actual es **0.2.0**.
+> **Acerca de esta rama.** Este repositorio es una continuación independiente, solo para Android, de la rama de Android de [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **basada en la versión 2.3.8 de ese proyecto**. El motor del juego, la capa de gráficos NVN-a-Vulkan, los controles táctiles y casi todo el trabajo de jugabilidad pertenecen a los autores de la rama original y sus colaboradores (consulta [Agradecimientos](#agradecimientos)); esta rama mantiene ese trabajo bajo la misma licencia MIT y toma su propio camino en el empaquetamiento. Las versiones se reinician en **0.1.0** aquí; la versión actual es **0.3.0**.
 >
 > **Lo que esta rama cambia**
 >
@@ -15,7 +15,9 @@
 > 2. Instala el APK, ábrelo, toca **Select prod.keys** y **Select game folder**, luego **Prepare the game**. Mantén el teléfono cargado; una notificación muestra el progreso y tiene un botón Cancelar.
 > 3. Cuando diga *The game is ready.*, toca **Start game**. Los lanzamientos posteriores van directamente al juego.
 >
-> **Estado.** La versión 0.2.0 se ha probado en un dispositivo (Retroid Pocket Flip 2, Android 13). No se ha probado en Android 15/16 (donde el sistema limita cuánto tiempo puede ejecutarse un servicio de sincronización de datos, lo que podría detener una preparación muy lenta) ni en dispositivos de página de 16 KiB. Los APK de lanzamiento se firman con la clave propia de esta rama, por lo que no pueden actualizar la aplicación de la rama original o una compilación de depuración (desinstala primero; los guardados están en el almacenamiento de la aplicación). Las capturas de pantalla más abajo son de la rama original. Los componentes de terceros se enumeran en [NOTICE](NOTICE).
+> **Estado.** La actualización, la preparación y algunos ajustes táctiles y de mando de 0.3.0 se comprobaron en un Retroid Pocket Flip 2 con Android 13. Android 15/16 y los dispositivos con páginas de 16 KiB siguen sin probarse. La versión usa el escalado original; FSR experimental no está disponible. Los APK de esta rama no pueden actualizar una aplicación firmada con otra clave. Conserva una copia de tus guardados antes de cambiar de aplicación. Las capturas de pantalla más abajo son de la rama original. Los componentes de terceros se enumeran en [NOTICE](NOTICE).
+>
+> **0.3.0.** Se han rediseñado la pantalla de preparación y los ajustes personalizados, con pestañas de categorías y paneles de selección. Algunas actualizaciones requieren volver a preparar el juego.
 
 **Una capa de compatibilidad de código abierto para Android que ejecuta Diablo II: Resurrected con la expansión Reign of the Warlock.** El mismo programa del juego se ejecuta de forma nativa en teléfonos Android ARM64, con los gráficos reimplementados sobre Vulkan; en un teléfono con Snapdragon 8+ Gen 1, el campamento y los combates de la Guarida del Mal y del Nivel de las Vacas van a una mediana de 60 fps. Esta es una versión móvil pulida para jugar a diario, desde tu primer personaje hasta el contenido de fin de juego.
 
@@ -166,7 +168,7 @@ Se entra por el portal rojo de Harrogath tras completar Infierno. Hay 100 nivele
 | Guía en el minimapa | Cada mapa marca su Waypoint y sus salidas, con el nombre del Waypoint y de la zona a la que lleva cada entrada; cada objetivo de misión aparece en el mapa; cuando un objetivo está fuera de la pantalla, su nombre se escribe a lo largo del borde |
 | Tareas tediosas eliminadas | Identificación gratuita, Town Portal gratuito sin necesidad de pergaminos, aparición justo al lado del Waypoint, Quick Restart, mercancía de los vendedores renovable, redistribución gratuita e ilimitada con Akara |
 | Partidas guardadas | Se guardan de inmediato al cambiar de app, al cerrarla deslizando o al salir |
-| Modo de entretenimiento (experimental) | Cámara sobre el hombro y en primera persona: arrastra la mitad derecha para mirar alrededor, flechas para los monstruos fuera de la imagen y un indicador de orientación en el mapa ([detalles](docs/over-the-shoulder-camera.md); con [@yyan160](https://github.com/yyan160), [#165](https://github.com/jhaizhou-ops/d2r-mobile/pull/165)) |
+| Modo de entretenimiento | Las cámaras sobre el hombro y en primera persona no están disponibles en la versión 0.3.0; se usa la cámara original. Consulta las [notas históricas](docs/over-the-shoulder-camera.md). |
 
 La mayoría de las funciones se pueden activar o desactivar una por una en el juego, en Options → Custom.
 

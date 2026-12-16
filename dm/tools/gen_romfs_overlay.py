@@ -7,6 +7,10 @@
 # the other data archives are still supplied by the base RomFS (at launch the App checks this layer first via DM_ROMFS_OVERLAY), so only the new .build.config and the one data archive newly written this time are copied.
 import re
 import json, os, struct, subprocess, sys, tempfile, shutil, runpy
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
+import overlay_contract
+overlay_variant = overlay_contract.validate_generation_environment()
 # 当前进程也用同一 LF 写出规则；原资源只读适配器仍在调用链内。
 # Apply the same LF output policy here; keep the original read-only resource adapter in the call chain.
 runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'winlf', 'sitecustomize.py'))
@@ -276,10 +280,8 @@ with tempfile.TemporaryDirectory() as t:
 
 # 最后封清单：变体的旁路文件和 ASTC pack 信息也必须在哈希范围内。
 # Finalize after all sidecars/ASTC metadata; each variant has its own complete manifest.
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
-import overlay_contract
-source_sha = overlay_contract.source_fingerprint(Path(__file__).resolve().parents[2])
+source_sha = overlay_contract.source_fingerprint(
+    Path(__file__).resolve().parents[2], overlay_variant)
 for directory in GENERATED_OVERLAYS:
     overlay_contract.write_manifest(directory, source_sha)
     overlay_contract.verify_manifest(directory, source_sha)

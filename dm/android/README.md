@@ -25,7 +25,7 @@ player" below.
 ## Installing as a player
 
 This fork had no published releases before 0.2.0. Its Android versions started at 0.1.0
-(version code 100); the current version is 0.2.0 (version code 200). Android will not
+(version code 100); the current version is 0.3.0 (version code 300). Android will not
 normally upgrade an existing install with a higher version code, and it refuses an update
 signed with a different key. Back up app data before replacing an older install;
 uninstalling may delete that data.
@@ -155,8 +155,10 @@ gradle -p dm/android :app:assembleDebug :app:lintDebug \
 ```
 
 The APK is `dm/android/app/build/outputs/apk/debug/app-debug.apk`. Native linking
-uses `--no-undefined`. `-PdmPrebuiltJni=...` is a packaging-only fallback; it is not
-evidence that current native sources compile.
+uses `--no-undefined`. `-PdmPrebuiltJni=...` accepts an arm64 library only
+when its exported overlay identity matches this source tree. Older prebuilts
+without that symbol must be rebuilt from source. This is a compatibility
+check, not authentication of an untrusted library.
 
 On Linux or WSL, `dm/android/docker/` runs the same build in a container with these
 versions pinned, so no Windows-side Python, NDK or CMake is needed:
@@ -347,7 +349,7 @@ Import the complete finalized candidate overlay. Skill PNGs and HUD images stay 
 
 ## Debug performance controls
 
-Only CMake's Debug configuration reads `<files>/dm/android-debug.env`; Release contains no reader or call. This file is separate from the game's general `env`. It accepts only `DM_3D_SCALE`, `DM_3D_SCALE_DYN` and `DM_3D_SCALE_FLOOR`, one `KEY=VALUE` per line. Blank lines, `#` comments and CRLF are accepted. Unknown or repeated keys, files over 4096 bytes, lines over 127 characters, non-finite or malformed numbers, invalid switches and a floor above the starting scale reject the whole file. Scale and floor range from 0.50 through 1.00; DYN is exactly 0 or 1. The log reports acceptance/rejection without values.
+Only CMake's Debug configuration reads `<files>/dm/android-debug.env`; Release contains no reader or call. This file is separate from the game's general `env`. It accepts only `DM_3D_SCALE`, `DM_3D_SCALE_DYN`, `DM_3D_SCALE_FLOOR`, `DM_PUMP_TIME_PROF` and `DM_SETTINGS_INPUT_PROBE`, one `KEY=VALUE` per line. Blank lines, `#` comments and CRLF are accepted. Unknown or repeated keys, files over 4096 bytes, lines over 127 characters, non-finite or malformed numbers, invalid switches and a floor above the starting scale reject the whole file. Scale and floor range from 0.50 through 1.00; switches are exactly 0 or 1. The log reports acceptance/rejection without values.
 
 Defaults are a scale ceiling of 0.85 on Android (0.75 on the other phone platforms), dynamic scaling enabled, floor 0.60. For a fixed-scale A/B comparison, use:
 
@@ -357,4 +359,16 @@ DM_3D_SCALE_DYN=0
 DM_3D_SCALE_FLOOR=0.60
 ```
 
+Setting `DM_PUMP_TIME_PROF=1` enables the optional in-process host-pump CPU-time diagnostic described in `dm/host/tests/README-pump-prof.md`. It is not a GPU, wall-time, or sampled CPU profile, and its overhead affects measurements.
+
+`DM_SETTINGS_INPUT_PROBE=1` opts into bounded input-order and Chronicle dropdown observers only in Debug and only in the `com.lovish.d2rmobile.testprobe` process; they are off by default. The dropdown observer logs only popup visibility and recognized sort-choice indices. Existing app logs may contain touch or game coordinates and must stay local. See the [probe documentation](tests/SETTINGS_INPUT_PROBE.md) for activation, coverage limitations and host tests.
+
 Synchronization stays enabled. The file cannot override synchronization, frame overlap or any other setting. The parser regression is `dm/android/tests/test_debug_env.c`; build and run it independently from the game.
+
+### Debug desired-present-time A/B
+
+For a narrow same-process Android Vulkan experiment, place ASCII seconds (an integer from 5 through 3600, for example `30`) in `<files>/dm/gfx-present-ts-ab` before startup, and select the 60 FPS cap. Remove the marker and restart to disable it. Debug builds only; Release and OHOS do not contain this diagnostic. It activates only if startup desired-present-time is enabled and `VK_GOOGLE_display_timing` and its functions are available. Only a missing marker (ENOENT) is silently ignored; open, read and close errors are logged, and malformed, out-of-range or over-16-byte markers are logged and rejected. These failures leave the experiment off. If the present period is not approximately 1/60 s on any present, or the monotonic clock fails, the experiment stops and returns to startup behavior; check the log.
+
+It starts with the timestamp structure attached, then alternates attaching it and omitting it. Each phase lasts **at least** the requested duration, switching on the next present; long pauses do not skip phases. It does not change the selected cap, FIFO swapchain, image count, or synchronization. It is **not** equivalent to startup `gfx-present-ts=0` / `DM_PRESENT_TS=0`, which also affects swapchain image count. PLL state is reseeded at switches and delayed feedback from earlier on phases is discarded.
+
+`NVN present-ts-ab` lines record activation, swapchain image counts, and each first present's attachment, `CLOCK_MONOTONIC` decision and return timestamps in nanoseconds, sequence number, present ID, period, and Vulkan result. A failed return-clock read is logged and disables the experiment. These are CPU submission boundaries, **not** actual display times: queued frames and compositor latency can cross phase boundaries. Correlate SurfaceFlinger samples using the same clock, discard boundary/settling intervals, and verify successful presents and a stable 60 FPS period; pauses, lifecycle changes, swapchain recreation, refresh changes, or failed presents invalidate affected intervals. The diagnostic itself adds timing and logging overhead. No capture is required.

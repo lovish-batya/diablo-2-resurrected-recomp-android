@@ -9,6 +9,10 @@
 #include "dm_actions.h"
 #include "dm_cursor_item.h"
 #include "dm_i18n.h"
+#include "dm_frontend_settings_guard.h"
+#ifdef DM_SETTINGS_INPUT_PROBE
+#include "../android/settings_input_probe.h"
+#endif
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -546,7 +550,13 @@ static void ui_send_mouse_arg(module_t *m, uint64_t root, uint64_t act, int x, i
     memset(msg, 0, sizeof msg); msg[0] = ui_hash("InputMessage"); msg[1] = act; msg[2] = (uint64_t)payload;
     uint64_t vt = 0, fn = 0; memcpy(&vt, (void *)root, 8); memcpy(&fn, (void *)(vt + 0x28), 8);
     dm_cursor_set(x, y); (void)m;
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_event(DM_SP_DISPATCH_BEGIN, 1);
+#endif
     ((void (*)(uint64_t, void *))fn)(root, msg);
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_event(DM_SP_DISPATCH_END, 1);
+#endif
 }
 static void ui_send_mouse(module_t *m, uint64_t root, uint64_t act, int x, int y) { ui_send_mouse_arg(m, root, act, x, y, 0); }
 // 给某个控件所在的位置发滚轮（游戏主线程；自定义页手柄选行时让原版滚动区自己滚到位，dm_custom.c）：notches > 0 = 内容往下（露出上面的行）。
@@ -1056,6 +1066,12 @@ static int npc_menu_rows(uint64_t root, uint64_t pn, int x, int y, int vh, int *
 // and all 60457 gold in the stash was withdrawn; reproduced on the second Mac). The topmost panel whose name ends in Modal and has visible content = a modal;
 // a point not inside it → 9 (outside a modal). The skill binding box (ButtonBindingModal) has its own handling and a dedicated cancel key and is not included. See modal_any for how modals are recognized.
 static uint64_t modal_top(module_t *m, uint64_t root, const char **name) { (void)m; return modal_any(root, 0, name); }
+#if defined(__ANDROID__)
+int dm_ui_custom_category_blocked(uint64_t root) {
+    const char *name = "";
+    return modal_any(root, 1, &name) != 0;
+}
+#endif
 static int ui_classify0(module_t *m, uint64_t root, int x, int y, char *hit, size_t hn);
 static int swaptab_hit(uint64_t root, int x, int y); int dm_swapskill_wset(void); uint32_t dm_swapskill_itemsig(void); static _Atomic int g_swaptab_tap; static void fe_send(const char *cat, const char *act, const char *arg);
 // 触点落在界面矩形之外（iPad 真全屏：界面贴底，上方露着世界；触点的归一化坐标 < 0 或 > 1）：一律算面板外——模态框开着时算模态框外。
@@ -3431,6 +3447,16 @@ void dm_ui_frontend_pump(void) {   // 取手柄处调；各动作之间隔开几
         return;
     }
     if (atomic_load(&g_fe_mode_modal)) { atomic_store(&g_fe_mode_modal, 0); atomic_store(&g_fe_menu, 0); fe_send("FrontEndNavigation", "ToCharacterCreate", "1"); next = fr + 8; return; }
+    // The main-menu ribbon remains behind Options. Its list-reopen X would
+    // reset pending settings, so wait until every options panel is closed.
+    static uint64_t bare;
+    int ribbon = atomic_load(&g_fe_ribbon);
+    uint64_t menu_root = 0;
+    if (ribbon || atomic_load(&g_fe_menu)) {
+        module_t *m = main_module();
+        if (m) memcpy(&menu_root, m->base + DA(0x2f05458), 8);
+        if (!dm_frontend_auto_menu_allowed(menu_root)) { bare = 0; return; }
+    }
     if (atomic_load(&g_fe_menu)) { atomic_store(&g_fe_menu, 0); const char *sv = getenv("DM_SAVE");
         if (sv && !has_character(sv, 0)) fe_send("FrontEndNavigation", "ToCharacterCreate", "1");
         else { fe_key(DM_BTN_X); LOG("前端路径：有存档 → 打开选角页（X）"); }
@@ -3439,8 +3465,8 @@ void dm_ui_frontend_pump(void) {   // 取手柄处调；各动作之间隔开几
     // 列表收起不一定有 ClosePanel 消息（点列表行 = 选定并收起，只出 SelectCharacter）：直接读选角面板控件的可见位
     // After the list is collapsed (no new main menu message): sitting on the main menu for a full 20 frames with no other popup → reopen the character select page
     // Collapsing the list does not necessarily produce a ClosePanel message (tapping a list row = select and collapse, only SelectCharacter is emitted): read the visible bit of the character select panel widget directly
-    int ribbon = atomic_load(&g_fe_ribbon), list_vis = 0; if (ribbon) { module_t *m = main_module(); uint64_t root = 0; if (m) memcpy(&root, m->base + DA(0x2f05458), 8); uint64_t w = root ? ui_find(root, "CharacterSelectPanel", 0) : 0; list_vis = w && *(uint8_t *)(w + 0x50); }   // 只有停在主菜单时才用得到这一位；局内不找（局内没有这个面板，每帧都是整树比完） | this bit is only needed while sitting on the main menu; not searched in a run (this panel does not exist in a run, so every frame would compare the whole tree)
-    static uint64_t bare; if (ribbon && !list_vis && !atomic_load(&g_fe_confirm_open)) { if (!bare) bare = fr; else if (fr - bare >= 20) { bare = 0; const char *sv = getenv("DM_SAVE"); if (!sv || has_character(sv, 0)) { fe_key(DM_BTN_X); next = fr + 30; LOG("前端路径：选角列表被收起 → 重新打开（X）"); }
+    int list_vis = 0; if (ribbon) { uint64_t w = menu_root ? ui_find(menu_root, "CharacterSelectPanel", 0) : 0; list_vis = w && *(uint8_t *)(w + 0x50); }   // 只有停在主菜单时才用得到这一位；局内不找（局内没有这个面板，每帧都是整树比完） | this bit is only needed while sitting on the main menu; not searched in a run (this panel does not exist in a run, so every frame would compare the whole tree)
+    if (ribbon && !list_vis && !atomic_load(&g_fe_confirm_open)) { if (!bare) bare = fr; else if (fr - bare >= 20) { bare = 0; const char *sv = getenv("DM_SAVE"); if (!sv || has_character(sv, 0)) { fe_key(DM_BTN_X); next = fr + 30; LOG("前端路径：选角列表被收起 → 重新打开（X）"); }
             else { atomic_store(&g_fe_ribbon, 0); fe_send("FrontEndNavigation", "ToCharacterCreate", "1"); next = fr + 30; LOG("前端路径：已没有角色（删掉了最后一个）→ 直达职业选择"); } } } else bare = 0;
 }
 // ---------- 模式切换事务的登记项（dm_mode_items.h；游戏主线程，改布局之前调） ----------

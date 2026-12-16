@@ -1040,18 +1040,16 @@ PRESENT = {
 # Font sizes (use the large sizes first): the product uses the console profile _profileConsoleHD (small 26 / medium 28 / medium-large 32), and front-end button text is about 1.1 mm high at 2868×1320.
 # Replaced with the set of values from the original package's handheld large-font profile _profilehandheldlv.json (made by Blizzard for small screens, uniformly 40). Only font sizes are replaced; panel rectangles and scaling are unchanged.
 BIG_FONT = (('"XMediumFontSize": 30,\n    "MediumFontSize": 28,\n    "SmallFontSize": 26,\n'),
-            ('"SmallFontSize": 40,\n    "MediumFontSize": 40,\n    "MediumLargeFontSize": 40,\n    "XMediumFontSize": 40,\n    "XMediumLargeFontSize": 40,\n    "LargeFontSize": 40,\n    "SmallPanelFontSize": 32,\n    "TooltipFontSize": 42,\n    "OptionsDividerRect": { "x": 0, "y": 150 },\n'))   # TooltipFontSize：物品 / 技能说明框的字（基础档 36；42 = 原包主机大字档 _profileconsolelv.json 的值） | TooltipFontSize: text of the item / skill tooltip (base profile 36; 42 = the value in the original package's console large-font profile _profileconsolelv.json)
-# OptionsDividerRect：选项页分节标题下的横线。行距拉到 180 之后标题字在行内垂直居中（约 y 90），原来 y 90 的横线正好压在字上——挪到 y 150（字的下方）
-# OptionsDividerRect: the horizontal line under the section headers of the options page. After the row pitch is stretched to 180 the header text is vertically centered in the row (about y 90), and the line originally at y 90 sits right on the text -- moved to y 150 (below the text)
+            ('"SmallFontSize": 40,\n    "MediumFontSize": 40,\n    "MediumLargeFontSize": 40,\n    "XMediumFontSize": 40,\n    "XMediumLargeFontSize": 40,\n    "LargeFontSize": 40,\n    "SmallPanelFontSize": 32,\n    "TooltipFontSize": 42,\n'))
+# Leave the inherited divider alone in the 100-unit controller tables. Only
+# the 180-unit touch tables and the custom title need the lower divider.
 def build_profile(romfs, outdir):
     path, text = read_layout(romfs, 'controller/_profileconsolehd.json')
     text = text.replace('\r\n', '\n')   # 这份原版是 CRLF | This original-game file uses CRLF
     if text.count(BIG_FONT[0]) != 1: raise SystemExit('touch_layout：_profileConsoleHD 的字号段不是原样（原版变了？）')
     o = os.path.join(outdir, 'profile_consolehd.json'); open(o, 'w', encoding='utf-8').write(text.replace(BIG_FONT[0], BIG_FONT[1])); repl = {path.lower(): o}
-    # 掌机档（DM_OPMODE=0：过热降级会切过去，触屏脚本也用它）走另一份 _profileHandheldHD，上面的改动到不了：同一组值也写进去，
-    # 否则掌机档下字是小的、选项页分节横线穿过标题字（在 Mac 上的 iOS 包截到）
-    # The handheld profile (DM_OPMODE=0: overheat downgrade switches to it, and touch scripts use it too) goes through a separate _profileHandheldHD that the changes above do not reach: the same set of values is written there too,
-    # otherwise under the handheld profile the text is small and the options page section divider line runs through the header text (captured on the iOS app on the Mac)
+    # Handheld mode uses another profile, so it needs the same font sizes.
+    # Divider positions are scoped to layouts rather than shared profiles.
     path, text = read_layout(romfs, 'controller/_profilehandheldhd.json'); text = text.replace('\r\n', '\n')
     a = '"XMediumLargeFontSize": 36,\n    "MediumLargeFontSize": 36,\n    "XMediumFontSize": 34,\n'
     if text.count(a) != 1: raise SystemExit('touch_layout：_profileHandheldHD 的字号段不是原样（原版变了？）')
@@ -1134,6 +1132,17 @@ def build_present(romfs, outdir):
 
 # ---------- 选项页：视频页签整页去掉（iPhone 自己能调亮度），其余页签里与触摸产品无关的项藏掉 ----------
 # ---------- Options pages: the whole video tab page is removed (the iPhone can adjust brightness itself), and items in the other tabs unrelated to the touch product are hidden ----------
+def _android_short_settings_tabs(text, settings_label):
+    """Short Android tab labels, without changing tab order or routing."""
+    matches = list(re.finditer(r'("textStrings"\s*:\s*\[)([^\]]*)(\])', text))
+    if len(matches) != 1:
+        raise SystemExit('touch_layout: expected one settings tab textStrings array')
+    m = matches[0]
+    labels = _sub1(m.group(2), '"@Gameplay"', '"@dmTabGameplay"')
+    if settings_label:
+        labels = _sub1(labels, '"@GameSettingsTab"', '"@dmTabGameSettings"')
+    return text[:m.start(2)] + labels + text[m.end(2):]
+
 def _settings_tabs(text):
     """页签条去掉第一个（视频）：个数与四个并列数组各去首项；第四项「控制」换成「自定义」。 | Remove the first item (video) from the tab strip: drop the first entry from the count and from each of the four parallel arrays; the fourth item 「控制」(Controls) is replaced with 「自定义」(Custom)."""
     n = 0
@@ -1153,6 +1162,8 @@ def _settings_tabs(text):
     # 第四项「自定义」同理：原版串 KeyBindingTypeCustom 的西语「Personalizar」在页签里被截成「Persona…」（西语截图），页签用我们表里的短词（页面大标题仍用原版串）
     # The fourth item "Custom" likewise: the original string KeyBindingTypeCustom in Spanish "Personalizar" is truncated to "Persona…" in the tab (Spanish screenshot), so the tab uses the short word from our table (the page heading still uses the original string)
     new = new.replace('"@Controls"', '"@dmTabCustom"').replace('SettingsPanelMessage:CheckChanges:KeyBindingMenu', 'SettingsPanelMessage:CheckChanges:VideoOptionsPanel')
+    if os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1':
+        new = _android_short_settings_tabs(new, settings_label=False)
     return new, n + k + 1
 def _drop_rows(*rows):
     """把选项表里的整行（TableRowWidget "Row <名>"）删掉：表格按剩下的行重排，不留空行。每个名字必须恰好删到一行。 | Delete whole rows (TableRowWidget "Row <name>") from the options table: the table re-lays out the remaining rows and leaves no empty row. Each name must delete exactly one row."""
@@ -1175,7 +1186,14 @@ def _drop_rows(*rows):
 # 视频页的表格整个换成我们的行：分节标题 + 每个开关一行原版勾选框（照「游戏」页「自动拾取金币」那一行的字段）。控件名 TouchCustom_<键>，
 # 宿主 dm_custom.c 读勾没勾、按应用 / 放弃 / 默认处理。勾选框的消息发一条无害的 ClosePanel（同「极乐世界」），游戏不认
 # 「配音」单选（voice：中文配音 / English voice）只在编进过场解码的包里有（MOVIE_FFMPEG=1，与宿主 dm_custom.c 的 DM_MOVIE_FFMPEG 同一个开关）：缺省包的自定义页一行不多
-_CUSTOM_KEYS = (('voice',) if os.environ.get('MOVIE_FFMPEG') == '1' else ()) + ('auto_mana', 'merc_pot', 'drop_light', 'map_mark', 'item_notes', 'icloud', 'pot_pick', 'drop_haptic', 'gem_pick', 'store_btn', 'eco_fps', 'q3d', 'loot_filter', 'auto_buff', 'touch_swap_above', 'cam', 'bright', 'scale3d', 'boss_pct')
+_CUSTOM_FSR_PROBE = os.environ.get('DM_OVERLAY_FSR_TESTPROBE') == '1'
+_CUSTOM_CHOICE_UI = os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' and not os.environ.get('DM_OVERLAY_MAC')
+_CUSTOM_DROPDOWN_DIAGNOSTIC = os.environ.get('DM_OVERLAY_DROPDOWN_DIAGNOSTIC') == '1'
+if _CUSTOM_DROPDOWN_DIAGNOSTIC and not _CUSTOM_FSR_PROBE:
+    raise ValueError('dropdown diagnostic requires FSR testprobe overlay')
+if _CUSTOM_FSR_PROBE and os.environ.get('DM_OVERLAY_NO_ICLOUD') != '1':
+    raise ValueError('FSR testprobe overlay requires the Android overlay')
+_CUSTOM_KEYS = (('voice',) if os.environ.get('MOVIE_FFMPEG') == '1' else ()) + ('auto_mana', 'merc_pot', 'drop_light', 'map_mark', 'item_notes', 'icloud', 'pot_pick', 'drop_haptic', 'gem_pick', 'store_btn', 'eco_fps', 'q3d', 'loot_filter', 'auto_buff', 'touch_swap_above', 'cam', 'bright', 'scale3d', 'boss_pct') + (('fsr_upscale',) if _CUSTOM_FSR_PROBE else ())
 # 字在中英表（dm/i18n/ui_text.tsv 的 dmCustom<键名驼峰>），布局写 @键、跟原版语言走（英文版）；行高按中文行数分，英文必须同样行数（不然换语言排版变）
 # The text lives in the Chinese-English string table (dmCustom<key name in camel case> in dm/i18n/ui_text.tsv); layouts write @key and follow the
 # original game's language (English version); row height is assigned by the number of Chinese lines, and English must have the same number of lines
@@ -1197,7 +1215,8 @@ _CUSTOM_ROWS = tuple((k, '@' + _custom_key(k)) for k in _CUSTOM_KEYS)
 # (the same scrolling as the other option pages: drag, scrollbar, wheel). Previously the rows were pinned directly on the panel, outside the scroll area; the list box is only 1260 high, and 11 rows squeezed the row height down to 98.
 # Dimensions are taken from the values the table lays out in the same widget tree: row height 180; text 1000×180; checkbox at x 1315 within the row, 70×70, vertically centered. Header row 180 (the gold divider line below it is placed for a 180 row height).
 # Exception: the first row (language switch) is two lines by three columns (_CUSTOM_LANG_H = 208: 8 top padding + two 70-high lines + 60 for the hint).
-# The first row is the language switch (also first in the host's key table), followed by the rows of _CUSTOM_KEYS; adding a row = adding a key to _CUSTOM_KEYS (and to k_keys in the host's dm_custom.c in the same order)
+# _CUSTOM_ALL retains the host storage order. The displayed groups and controller
+# navigation order are specified separately below and in dm_custom.c.
 _CUSTOM_TITLE_H, _CUSTOM_LINE_H = 180, 180
 _CUSTOM_ALL = (('lang', '@dmCustomLang'),) + _CUSTOM_ROWS
 # 不出的行：安卓导入包（d2rm_android.py 设 DM_OVERLAY_NO_ICLOUD=1）没有 iCloud——只有 iOS / Mac 的 cloud_ios.m 读这个开关，安卓上勾不勾都一样。
@@ -1206,7 +1225,7 @@ _CUSTOM_ALL = (('lang', '@dmCustomLang'),) + _CUSTOM_ROWS
 # The row gets height 0 and no widgets, and the rows below move up; _CUSTOM_ALL still contains it (same order as the host's k_keys, the key is still saved), and the host skips rows the page does not have when the controller moves up or down (dm_custom.c)
 # Mac App（DM_OVERLAY_MAC）不出「3D 清晰度」：Mac 宿主的 3D 比例恒为 1.0，不按这个档（hle_oe.c dm_3d_scale_level_set）
 # The Mac App (DM_OVERLAY_MAC) does not show "3D resolution": the Mac host's 3D scale is always 1.0 and does not follow this level (hle_oe.c dm_3d_scale_level_set)
-_CUSTOM_HIDDEN = frozenset((('icloud',) if os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' else ()) + (('scale3d',) if os.environ.get('DM_OVERLAY_MAC') else ()))
+_CUSTOM_HIDDEN = frozenset(('cam', 'fsr_upscale') + (('icloud',) if os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' else ()) + (('scale3d',) if os.environ.get('DM_OVERLAY_MAC') else ()))
 _CUSTOM_TEST_ROWS = int(os.environ.get('DM_CUSTOM_TEST_ROWS', '0'))   # 测试（造现场）：末尾多摆这么多行假行，验更多行时的滚动；产品不设 | test (test setup): append this many dummy rows at the end, to verify scrolling with more rows; not set in the product
 # 「3D 画质」（q3d）是单选的两项、每项下面一行说明小字，占两行高（_CUSTOM_Q3D_H）；其余各行一行高
 # "3D Quality" (q3d) is a radio with two options, each with a line of small description text below, taking two rows of height (_CUSTOM_Q3D_H); every other row is one row high
@@ -1216,9 +1235,74 @@ _CUSTOM_Q3D_H = 2 * _CUSTOM_LINE_H
 _LANG_OPT_H = 70     # 每个选项一行高（勾选框 70×70） | one option line (checkbox 70×70)
 _LANG_TOP = 8        # 第一条选项距行顶 | first option line's offset from the row top
 _CUSTOM_LANG_H = _LANG_TOP + 2 * _LANG_OPT_H + 60
-_CUSTOM_ROW_H = [(0 if k in _CUSTOM_HIDDEN else _CUSTOM_LANG_H if k == 'lang' else 3 * _CUSTOM_LINE_H if k in ('cam', 'bright', 'scale3d') else _CUSTOM_Q3D_H if k in ('voice', 'q3d', 'touch_swap_above') else _CUSTOM_LINE_H) for k, _ in _CUSTOM_ALL] + [_CUSTOM_LINE_H] * _CUSTOM_TEST_ROWS
-_CUSTOM_Y = [_CUSTOM_TITLE_H + sum(_CUSTOM_ROW_H[:i]) for i in range(len(_CUSTOM_ROW_H))]
-_CUSTOM_H = _CUSTOM_TITLE_H + sum(_CUSTOM_ROW_H)
+_CUSTOM_ROW_H = [(0 if k in _CUSTOM_HIDDEN else
+                  (300 if k == 'lang' else 180) if _CUSTOM_CHOICE_UI and k in ('lang', 'eco_fps', 'bright', 'scale3d', 'q3d') else
+                  _CUSTOM_LANG_H if k == 'lang' else 3 * _CUSTOM_LINE_H if k in ('cam', 'bright', 'scale3d') else
+                  420 if k == 'fsr_upscale' else _CUSTOM_Q3D_H if k in ('voice', 'q3d', 'touch_swap_above') else _CUSTOM_LINE_H)
+                 for k, _ in _CUSTOM_ALL] + [_CUSTOM_LINE_H] * _CUSTOM_TEST_ROWS
+# Keep the storage order unchanged. Only the coordinates and controller traversal
+# order change; headings are inert text in the existing scroll view.
+_CUSTOM_GROUPS = (
+    ('General', ('lang',) + (('voice',) if 'voice' in _CUSTOM_KEYS else ()) + ('icloud',)),
+    ('Gameplay', ('auto_mana', 'merc_pot', 'auto_buff', 'pot_pick', 'gem_pick', 'loot_filter')),
+    ('Interface', ('map_mark', 'drop_light', 'drop_haptic', 'item_notes', 'store_btn', 'boss_pct', 'touch_swap_above')),
+    # Keep conditional resolution last in the probe: hiding it leaves no
+    # hole between visible rows, without moving live widgets or hit targets.
+    ('Graphics', (('eco_fps', 'q3d', 'bright', 'cam') +
+                  (('fsr_upscale',) if _CUSTOM_FSR_PROBE else ()) + ('scale3d',)
+                  if _CUSTOM_CHOICE_UI else ('eco_fps', 'q3d', 'scale3d', 'bright', 'cam'))),
+)
+_CUSTOM_INDEX = {key: i for i, (key, _) in enumerate(_CUSTOM_ALL)}
+_CUSTOM_GROUP_KEYS = tuple(key for _, keys in _CUSTOM_GROUPS for key in keys)
+_CUSTOM_NAV = tuple(key for key in _CUSTOM_GROUP_KEYS if key not in ('cam', 'fsr_upscale'))
+if len(_CUSTOM_GROUP_KEYS) != len(_CUSTOM_INDEX) or set(_CUSTOM_GROUP_KEYS) != set(_CUSTOM_INDEX):
+    raise ValueError('Custom groups must contain every setting exactly once')
+_CUSTOM_GROUP_H = 180
+_CUSTOM_Y = [0] * len(_CUSTOM_ROW_H)
+_CUSTOM_GROUP_Y = {}
+_custom_y = _CUSTOM_TITLE_H
+for _group, _keys in _CUSTOM_GROUPS:
+    if not any(key not in _CUSTOM_HIDDEN for key in _keys):
+        continue
+    _CUSTOM_GROUP_Y[_group] = _custom_y
+    _custom_y += _CUSTOM_GROUP_H
+    for _key in _keys:
+        _i = _CUSTOM_INDEX[_key]
+        _CUSTOM_Y[_i] = _custom_y
+        _custom_y += _CUSTOM_ROW_H[_i]
+for _i in range(len(_CUSTOM_ALL), len(_CUSTOM_ROW_H)):
+    _CUSTOM_Y[_i] = _custom_y
+    _custom_y += _CUSTOM_ROW_H[_i]
+_CUSTOM_H = _custom_y
+# The Android FSR trial uses four actual category pages, sharing one native
+# scroll view and the original Apply/Discard/Default transaction. Each section
+# has coordinates local to the same origin; the host shows one at a time.
+# The FrontEnd_ButtonMed artwork appeared about 468 x 120 layout units on the
+# trial device. Scale the native-size button instead of overriding its rect:
+# overriding width previously moved the text center but did not stretch art.
+_CUSTOM_CATEGORY_SCALE = 1.65
+_CUSTOM_CATEGORY_BUTTON_W, _CUSTOM_CATEGORY_BUTTON_H = 468, 120
+_CUSTOM_CATEGORY_COL_PITCH, _CUSTOM_CATEGORY_ROW_PITCH = 816, 224
+_CUSTOM_CATEGORY_ROWS_W = 1640
+_CUSTOM_CATEGORY_CONTENT_Y = 2 * _CUSTOM_CATEGORY_ROW_PITCH
+_CUSTOM_DDP_H = 800
+if _CUSTOM_CHOICE_UI:
+    _CUSTOM_GROUP_Y = {}
+    _category_heights = []
+    for _group, _keys in _CUSTOM_GROUPS:
+        _y = _CUSTOM_CATEGORY_CONTENT_Y
+        _CUSTOM_GROUP_Y[_group] = _y
+        if _group == 'Graphics' and _CUSTOM_DROPDOWN_DIAGNOSTIC:
+            # Keep the entire fixture above real Graphics options, initially
+            # within the nominal 1260-unit scroll viewport.
+            _CUSTOM_DDP_Y = _y
+            _y += _CUSTOM_DDP_H
+        for _key in _keys:
+            _i = _CUSTOM_INDEX[_key]
+            _CUSTOM_Y[_i] = _y
+            _y += _CUSTOM_ROW_H[_i]
+        _category_heights.append(_y)
+    _CUSTOM_H = max(1280, max(_category_heights))
 def _custom_fps_row(i):
     y = _CUSTOM_Y[i]
     out = ('        { "type": "TextBoxWidget", "name": "TouchCustom_eco_fps_Text", "fields": { "rect": { "x": 0, "y": %d, "width": 600, "height": 180 }, "text": "@dmCustomFpsCap", "style": "$StyleSettingsText" } },\n' % y)
@@ -1240,10 +1324,184 @@ def _custom_toggle_row(i, key, label):
             '            "untoggledFrame": 0, "untoggledPressedFrame": 1, "untoggledHoveredFrame": 3, "untoggledDisabledFrame": 2,\n'
             '            "toggledFrame": 4, "toggledPressedFrame": 5, "toggledHoveredFrame": 6,\n'
             '            "onClickMessage": "PanelManager:ClosePanel:TouchCustom_%s" } },\n') % (key, y, h, label, key, y + (h - 70) // 2, key)
+
+def _custom_choice_row(i, key, page=False):
+    """The compact row and its isolated choice page share names and labels."""
+    spec = {
+        'eco_fps': (0, 'dmCustomFpsCap', ('30', '40', '60', '120'), ()),
+        'scale3d': (1, 'dmCustomScale3d', ('@dmCustomScale3dLow', '@dmCustomScale3dMid', '@dmCustomScale3dFull'),
+                    ('dmCustomScale3dLowHint', 'dmCustomScale3dMidHint', 'dmCustomScale3dFullHint')),
+        'bright': (2, 'dmCustomBright', ('@dmCustomBrightOff', '@dmCustomBrightMid', '@dmCustomBrightFull'),
+                   ('dmCustomBrightOffHint', 'dmCustomBrightMidHint', 'dmCustomBrightFullHint')),
+        'lang': (3, 'dmCustomLang', ('@dmCustomLangZh', '@dmCustomLangEnOpt', '@dmCustomLangEsOpt',
+                                     '@dmCustomLangRuOpt', '@dmCustomLangKoOpt', '@dmCustomLangPtOpt'), ()),
+        'q3d': (6, 'dmCustomQ3dMode', ('@dmCustomQ3dSmooth', '@dmCustomQ3dQuality'), ())
+    }
+    kind, title, labels, hints = spec[key]
+    y = _CUSTOM_CATEGORY_CONTENT_Y - 160 if page else _CUSTOM_Y[i]
+    def button(name, text, yy, message):
+        fields = {'rect': {'x': 99999, 'y': yy, 'scale': 1.10 if page else 1.25},
+                  'filename': 'FrontEnd\\HD\\Final\\FrontEnd_ButtonMed',
+                  'hoveredFrame': 3, 'disabledFrame': 2, 'textString': text,
+                  'textColor': '$LightButtonTextColor', 'text/style': '$StyleFEButtonText',
+                  'text/style/alignment': {'h': 'center', 'v': 'center'},
+                  'text/truncateWithEllipsis': True,
+                  'onClickMessage': 'PanelManager:ClosePanel:' + message}
+        if key == 'lang':
+            fields['text/style/fontFace'] = 'BlizzardGlobal'
+        return {'type': 'ButtonWidget', 'name': name, 'fields': fields}
+    nodes = [{'type': 'TextBoxWidget', 'name': 'TouchCustom_%s_Text' % key, 'fields': {
+        'rect': {'x': 0, 'y': y, 'width': 600, 'height': 150},
+        'text': '@' + title, 'style': '$StyleSettingsText'}}]
+    for n, label in enumerate(labels):
+        nodes.append(button('TouchChoiceSelected%d%d' % (kind, n), label, y, 'TouchChoiceOpen%d' % kind))
+        nodes.append(button('TouchChoiceItem%d%d' % (kind, n), label, y + 320 + (n // 2) * 160,
+                            'TouchChoicePick%d%d' % (kind, n)))
+        if hints:
+            nodes.append({'type': 'TextBoxWidget', 'name': 'TouchChoiceHint%d%d' % (kind, n), 'fields': {
+                'rect': {'x': 99999, 'y': y + 160, 'width': 1385, 'height': 1},
+                'text': '', 'style': '$StyleSettingsText'}})
+    nodes.append(button('TouchChoiceClose%d' % kind, '@dmFsrClose', y + 800, 'TouchChoiceClose%d' % kind))
+    nodes = [n for n in nodes if
+             (n['name'].startswith('TouchChoiceItem') or n['name'].startswith('TouchChoiceClose')) == page]
+    return ''.join('        ' + json.dumps(n, ensure_ascii=False) + ',\n' for n in nodes)
+
+def _custom_fsr_row(i, page=None):
+    """Host-owned compact selectors with isolated upscaler/sharpness pages."""
+    y = _CUSTOM_CATEGORY_CONTENT_Y - 160 if page else _CUSTOM_Y[i]
+    def button(name, label, x, yy, action):
+        return {'type': 'ButtonWidget', 'name': name, 'fields': {
+            'rect': {'x': x, 'y': yy, 'scale': 1.10 if page else 1.25},
+            'filename': 'FrontEnd\\HD\\Final\\FrontEnd_ButtonMed',
+            'hoveredFrame': 3, 'disabledFrame': 2, 'textString': '@' + label,
+            'textColor': '$LightButtonTextColor', 'text/style': '$StyleFEButtonText',
+            'text/style/alignment': {'h': 'center', 'v': 'center'},
+            'text/truncateWithEllipsis': True,
+            'onClickMessage': 'PanelManager:ClosePanel:' + action}}
+    def hidden_button(name, label, yy, action):
+        return button(name, label, 99999, yy, action)
+    out = [
+        {'type': 'TextBoxWidget', 'name': 'TouchCustom_fsr_upscale_Text', 'fields': {
+            'rect': {'x': 0, 'y': y, 'width': 1385, 'height': 150}, 'text': ''}},
+        {'type': 'TextBoxWidget', 'name': 'TouchFsrUpscaleTitle', 'fields': {
+            'rect': {'x': 0, 'y': y, 'width': 600, 'height': 100},
+            'text': '@dmFsrUpscaler', 'style': '$StyleSettingsText'}},
+        {'type': 'TextBoxWidget', 'name': 'TouchFsrSharpTitle', 'fields': {
+            'rect': {'x': 99999, 'y': y + 160, 'width': 600, 'height': 100},
+            'text': '@dmFsrSharpness', 'style': '$StyleSettingsText'}},
+        {'type': 'TextBoxWidget', 'name': 'TouchCustomFsrStatus', 'fields': {
+            'rect': {'x': 0, 'y': y + 320, 'width': 1385, 'height': 80},
+            'text': '', 'style': '$StyleSettingsText'}}]
+    for k, label in enumerate(('dmFsrOriginal', 'dmFsrName')):
+        out.append(hidden_button('TouchFsrUpscaleButton%d' % k, label, y, 'TouchFsrOpenU'))
+    for k, label in enumerate(('dmFsrPercent0', 'dmFsrPercent25', 'dmFsrPercent50',
+                                'dmFsrPercent75', 'dmFsrPercent100', 'dmFsrLegacy20')):
+        out.append(hidden_button('TouchFsrSharpButton%d' % k, label, y + 160, 'TouchFsrOpenS'))
+    for name, labels in (('U', ('dmFsrOriginal', 'dmFsrName')),
+                         ('S', ('dmFsrPercent0', 'dmFsrPercent25', 'dmFsrPercent50',
+                                'dmFsrPercent75', 'dmFsrPercent100'))):
+        choices = [hidden_button('TouchFsrChoice%s%d' % (name, k), label,
+                          y + 320 + (k // 2) * 160,
+                          'TouchFsrChoice%s%d' % (name, k))
+                   for k, label in enumerate(labels)]
+        choices.append(hidden_button('TouchFsrClose' + name, 'dmFsrClose', y + 640,
+                              'TouchFsrClose' + name))
+        out.extend(choices)
+    if page:
+        out = [w for w in out if w['name'].startswith('TouchFsrChoice' + page)
+               or w['name'] == 'TouchFsrClose' + page]
+    else:
+        out = [w for w in out if not w['name'].startswith(('TouchFsrChoice', 'TouchFsrClose'))]
+    return ''.join('        ' + json.dumps(w, ensure_ascii=False) + ',\n' for w in out)
+
+def _custom_choice_pages():
+    specs = (('eco_fps', 'dmCustomFpsCap'), ('scale3d', 'dmCustomScale3d'),
+             ('bright', 'dmCustomBright'), ('lang', 'dmCustomLang'),
+             ('U', 'dmFsrUpscaler'), ('S', 'dmFsrSharpness'),
+             ('q3d', 'dmCustomQ3dMode'))
+    out = []
+    current = (('30', '40', '60', '120'),
+               ('@dmCustomScale3dLow', '@dmCustomScale3dMid', '@dmCustomScale3dFull'),
+               ('@dmCustomBrightOff', '@dmCustomBrightMid', '@dmCustomBrightFull'),
+               ('@dmCustomLangZh', '@dmCustomLangEnOpt', '@dmCustomLangEsOpt',
+                '@dmCustomLangRuOpt', '@dmCustomLangKoOpt', '@dmCustomLangPtOpt'),
+               ('@dmFsrOriginal', '@dmFsrName'),
+               ('@dmFsrPercent0', '@dmFsrPercent25', '@dmFsrPercent50',
+                '@dmFsrPercent75', '@dmFsrPercent100', '@dmFsrLegacy20'),
+               ('@dmCustomQ3dSmooth', '@dmCustomQ3dQuality'))
+    for kind, (key, title) in enumerate(specs):
+        if kind in (4, 5):
+            # Keep the host's section identities, but expose no FSR UI.
+            out.append('        { "type": "Widget", "name": "TouchChoicePage%d", '
+                       '"fields": { "rect": { "x": 99999, "y": 0, "width": 0, "height": 0 } }, "children": [] },\n' % kind)
+            continue
+        body = (_custom_choice_row(_CUSTOM_INDEX[key], key, True) if kind < 4 or kind == 6 else
+                _custom_fsr_row(_CUSTOM_INDEX['fsr_upscale'], key))
+        value_nodes = ''.join('        ' + json.dumps({
+            'type': 'TextBoxWidget', 'name': 'TouchChoiceCurrent%d%d' % (kind, i),
+            'fields': {'rect': {'x': 99999, 'y': _CUSTOM_CATEGORY_CONTENT_Y + 70,
+                                'width': 650, 'height': 70},
+                       'text': label, 'style': '$StyleSettingsText',
+                       'style/fontFace': 'BlizzardGlobal'}}, ensure_ascii=False) + ',\n'
+                              for i, label in enumerate(current[kind]))
+        out.append('        { "type": "Widget", "name": "TouchChoicePage%d", '
+                   '"fields": { "rect": { "x": 99999, "y": 0, "width": 1500, "height": %d } }, "children": [\n'
+                   '        { "type": "TextBoxWidget", "name": "TouchChoicePageTitle%d", '
+                   '"fields": { "rect": { "x": 0, "y": %d, "width": 1385, "height": 70 }, '
+                   '"text": "@%s", "style": "$StyleSettingsTitle" } },\n'
+                   '        { "type": "TextBoxWidget", "name": "TouchChoiceCurrentLabel%d", '
+                   '"fields": { "rect": { "x": 0, "y": %d, "width": 600, "height": 70 }, '
+                   '"text": "@dmChoiceCurrent", "style": "$StyleSettingsText" } },\n%s%s        ] },\n'
+                   % (kind, _CUSTOM_H, kind, _CUSTOM_CATEGORY_CONTENT_Y, title,
+                      kind, _CUSTOM_CATEGORY_CONTENT_Y + 70, value_nodes, body))
+    return ''.join(out)
+
+def _custom_dropdown_fixture():
+    """Diagnostic-only native widget and mock controls, never real transactions."""
+    y = _CUSTOM_DDP_Y
+    title = {'type': 'TextBoxWidget', 'name': 'TouchDdpTitle', 'fields': {
+        'rect': {'x': 0, 'y': y, 'width': 1385, 'height': 90},
+        'text': '@dmDdpTitle', 'style': '$StyleSettingsText'}}
+    dropdown = {'type': 'DropdownListWidget', 'name': 'TouchDdpDropdown', 'fields': {
+        'rect': {'x': 0, 'y': y + 100, 'width': 610, 'height': 105},
+        'background': {'rect': {'width': 610, 'height': 105}, 'filename': 'PANEL/DropdownButton_Large_Center',
+                       'leftCap/filename': 'PANEL/DropdownButton_Large_Left', 'rightCap/filename': 'PANEL/DropdownButton_Large_Right'},
+        'pressedFrame': 1, 'disabledFrame': 2, 'hoveredFrame': 3,
+        'states': ['@dmDdpOption' + x for x in 'ABCDE'],
+        'onUpdateMessage': 'TouchDropdownFixtureMessage:Select',
+        'text/anchor': {'x': 0, 'y': -0.3}, 'textMargin': {'left': 20, 'right': 290},
+        'text/style': '$StyleFilterRuleListButtonTextSmall',
+        'text/truncateWithEllipsis': True, 'textColor': '$FontColorLightGold'}}
+    # Same native button class/art as our settings buttons. Its likely overlap
+    # with the popup must be confirmed on-device; absent overlap is inconclusive.
+    sentinel = {'type': 'ButtonWidget', 'name': 'TouchDdpSentinel', 'fields': {
+        'rect': {'x': 0, 'y': y + 215, 'scale': 1.4},
+        'filename': 'FrontEnd\\HD\\Final\\FrontEnd_ButtonMed',
+        'hoveredFrame': 3, 'disabledFrame': 2, 'textString': '@dmDdpSentinel',
+        'textColor': '$LightButtonTextColor', 'text/style': '$StyleFEButtonText',
+        'text/style/alignment': {'h': 'center', 'v': 'center'},
+        'text/truncateWithEllipsis': True,
+        'onClickMessage': 'PanelManager:ClosePanel:TouchDdpSentinel'}}
+    status = {'type': 'TextBoxWidget', 'name': 'TouchDdpStatus', 'fields': {
+        'rect': {'x': 750, 'y': y + 225, 'width': 730, 'height': 120},
+        'text': '@dmDdpWaiting', 'style': '$StyleSettingsText'}}
+    buttons = []
+    for i, (name, label) in enumerate((('SetB', 'SetB'), ('Apply', 'Apply'),
+                                        ('Discard', 'Discard'), ('Default', 'Default'))):
+        buttons.append({'type': 'ButtonWidget', 'name': 'TouchDdp' + name, 'fields': {
+            'rect': {'x': (i % 2) * 750, 'y': y + 420 + (i // 2) * 180, 'scale': 1.4},
+            'filename': 'FrontEnd\\HD\\Final\\FrontEnd_ButtonMed',
+            'hoveredFrame': 3, 'disabledFrame': 2, 'textString': '@dmDdp' + label,
+            'textColor': '$LightButtonTextColor', 'text/style': '$StyleFEButtonText',
+            'text/style/alignment': {'h': 'center', 'v': 'center'},
+            'text/truncateWithEllipsis': True,
+            'onClickMessage': 'PanelManager:ClosePanel:TouchDdp' + name}})
+    return ''.join('        ' + json.dumps(w, ensure_ascii=False) + ',\n'
+                   for w in [title, dropdown, sentinel, status] + buttons)
 # 语言开关（第一行）：六项单选「中文 / English / Español / Русский / 한국어 / Português」，下次启动生效（宿主 dm_custom.c 的 lang、hle_fs.c settings_lang_apply）。
 # 六项一排放不下（葡萄牙语一项就要约 280 宽），所以排成两行、每行三项。下面 60 留给「重启游戏后生效」那句（先放屏外，勾选与当前语言不一致时宿主摆到这一行下半，横坐标取标签的）
 _CUSTOM_LANG_HINT = ''.join('        { "type": "TextBoxWidget", "name": "TouchCustomLangHint%s", "fields": { "rect": { "x": 99999, "y": %d, "width": 1400, "height": 60 }, "text": "@dmCustomLangHint%s", "style": "$StyleSettingsText", "style/fontFace": "BlizzardGlobal" } },\n'
-                            % (n, _CUSTOM_Y[0] + _LANG_TOP + 2 * _LANG_OPT_H, n) for n in ('Zh', 'En', 'Es', 'Ru', 'Ko', 'Pt'))   # 六句各一个控件，宿主按选中的语言摆其中一句（贴在第二行选项下面）
+                            % (n, _CUSTOM_Y[0] + (160 if _CUSTOM_CHOICE_UI else _LANG_TOP + 2 * _LANG_OPT_H), n) for n in ('Zh', 'En', 'Es', 'Ru', 'Ko', 'Pt'))   # 六句各一个控件，宿主按选中的语言摆其中一句（贴在第二行选项下面）
 # 语言那一行是两行三列的六个选项「中文 / English / Español / Русский / 한국어 / Português」（单选：宿主 dm_custom.c 让六个勾选框互斥，存的是 lang 一个键）。
 # 这一行的字各界面都要写汉字、韩文和葡语重音：别的界面缺省的 Formal 字体没有这些字形（缺字画不出），所以这几个文字控件指定原版的全球字体 BlizzardGlobal
 # （原版标题页、队伍名等同样按控件指定它）。选项自己说明是选语言，不写「语言」标签字。每项勾选框在前、字在后：文字框比字宽出来的那一截落在两项之间当间隔，
@@ -1316,16 +1574,65 @@ def _custom_page(text):
     if '"name": "VideoOptionsPanel"' not in text or '"name": "OptionsTable"' not in text: raise SystemExit('touch_layout：主机版视频页不是原样（原版布局变了？），自定义页没换')
     title = ('{ "type": "TableRowWidget", "name": "Row TouchCustomTitle", "children": [\n'
              '    { "type": "TextBoxWidget", "name": "TouchCustomTitle", "fields": { "text": "@KeyBindingTypeCustom", "style": "$StyleSettingsTitle" }, "children": [\n'
-             '        { "type": "ImageWidget", "name": "Divider", "fields": { "rect": "$OptionsDividerRect", "filename": "PauseMenu\\\\Divider" } },\n'
+             '        { "type": "ImageWidget", "name": "Divider", "fields": { "rect": { "x": 0, "y": 150 }, "filename": "PauseMenu\\\\Divider" } },\n'
              '    ] },\n'
              '] },\n')
+    def group_rows():
+        parts = []
+        for group, keys in _CUSTOM_GROUPS:
+            if group not in _CUSTOM_GROUP_Y:
+                continue
+            if _CUSTOM_CHOICE_UI:
+                # Inactive sections start outside the viewport before the
+                # host's first frame; never overlay active native buttons.
+                parts.append('        { "type": "Widget", "name": "TouchCustomSection%s", "fields": { "rect": { "x": %d, "y": 0, "width": 1500, "height": %d } }, "children": [\n'
+                             % (group, 0 if group == 'Graphics' else 99999, _CUSTOM_H))
+            else:
+                parts.append('        { "type": "TextBoxWidget", "name": "TouchCustomGroup%s", "fields": { "rect": { "x": 0, "y": %d, "width": 1385, "height": %d }, "text": "@dmCustomGroup%s", "style": "$StyleSettingsTitle" } },\n'
+                             % (group, _CUSTOM_GROUP_Y[group], _CUSTOM_GROUP_H, group))
+            if group == 'Graphics' and _CUSTOM_DROPDOWN_DIAGNOSTIC:
+                parts.append(_custom_dropdown_fixture())
+            for key in keys:
+                if key in _CUSTOM_HIDDEN:
+                    continue
+                i = _CUSTOM_INDEX[key]
+                label = _CUSTOM_ALL[i][1]
+                parts.append(_custom_choice_row(i, key) if _CUSTOM_CHOICE_UI and key in ('lang', 'eco_fps', 'bright', 'scale3d', 'q3d') else
+                             _custom_lang_row() if key == 'lang' else
+                             _custom_fps_row(i) if key == 'eco_fps' and os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' else
+                             _custom_fsr_row(i) if key == 'fsr_upscale' else
+                             _custom_q3d_row(i, key) if key in ('voice', 'q3d', 'touch_swap_above', 'cam', 'bright', 'scale3d') else
+                             _custom_toggle_row(i, key, label))
+            if _CUSTOM_CHOICE_UI:
+                if group == 'General':
+                    parts.append(_CUSTOM_LANG_HINT)
+                parts.append('        ] },\n')
+        return ''.join(parts)
+    category_bar = ''
+    if _CUSTOM_CHOICE_UI:
+        # Persistent selection is separate from controller focus. Draw this
+        # noninteractive border behind the buttons; the host places it when
+        # the active section is committed.
+        category_bar = ('        { "type": "NineTileImageWidget", "name": "TouchCustomCategoryActive", '
+                        '"fields": { "rect": { "x": 99999, "y": 0, "width": 772, "height": 198 }, '
+                        '"backgroundColor": [ 0, 0, 0, 0 ], '
+                        '"filename": "Controller/PANEL/ControllerSelector/ControllerSelectorBorder", "tileScale": 0.5 } },\n')
+        for i, group in enumerate(('Graphics', 'Gameplay', 'Interface', 'General')):
+            category_bar += ('        { "type": "ButtonWidget", "name": "TouchCustomCategory%s", "fields": { "rect": { "x": %d, "y": %d, "scale": %.2f }, '
+                             '"filename": "FrontEnd\\\\HD\\\\Final\\\\FrontEnd_ButtonMed", "hoveredFrame": 3, "disabledFrame": 2, '
+                             '"textString": "@dmCustomGroup%s", "textColor": "$LightButtonTextColor", "text/style": "$StyleFEButtonText", '
+                             '"text/style/alignment": { "h": "center", "v": "center" }, "pointSize": 19, '
+                             '"textMargin": { "left": 12, "right": 12 }, "text/truncateWithEllipsis": true, '
+                             '"onClickMessage": "PanelManager:ClosePanel:TouchCustomCategory%s" } },\n'
+                             % (group, (i % 2) * _CUSTOM_CATEGORY_COL_PITCH, (i // 2) * _CUSTOM_CATEGORY_ROW_PITCH,
+                                _CUSTOM_CATEGORY_SCALE, group, group))
     out = ('{\n    "basedOn": "VideoOptionsPanelHD.json",\n    "type": "VideoOptionsPanel", "name": "VideoOptionsPanel",\n    "children": [\n'
            '        { "type": "ImageWidget", "name": "ScrollBarBackground", "children": [ { "type": "ScrollControllerWidget", "name": "ScrollController" }, ] },\n'
            '        { "type": "ScrollViewWidget", "name": "ScrollView", "children": [\n'
            '            { "type": "TableWidget", "name": "OptionsTable", "fields": { "columns": [ "$OptionsTableColumn1", "$OptionsTableColumn2" ], "rowHeight": %d }, "children": [\n' % _CUSTOM_TITLE_H
            + title + '            ] },\n'
-           + '            { "type": "Widget", "name": "TouchCustomRows", "fields": { "rect": { "x": 0, "y": 0, "width": 1500, "height": %d } }, "children": [\n' % _CUSTOM_H
-           + _custom_lang_row() + ''.join((_custom_fps_row(i) if k == 'eco_fps' and os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' else _custom_q3d_row(i, k) if k in ('voice', 'q3d', 'touch_swap_above', 'cam', 'bright', 'scale3d') else _custom_toggle_row(i, k, l)) for i, (k, l) in enumerate(_CUSTOM_ALL) if i and k not in _CUSTOM_HIDDEN) + _CUSTOM_LANG_HINT
+           + '            { "type": "Widget", "name": "TouchCustomRows", "fields": { "rect": { "x": 0, "y": 0, "width": %d, "height": %d } }, "children": [\n' % (_CUSTOM_CATEGORY_ROWS_W if _CUSTOM_CHOICE_UI else 1500, _CUSTOM_H)
+           + category_bar + group_rows() + (_custom_choice_pages() if _CUSTOM_CHOICE_UI else _CUSTOM_LANG_HINT)
            + ''.join('        { "type": "TextBoxWidget", "name": "TouchCustomTest%d_Text", "fields": { "rect": { "x": 0, "y": %d, "width": 1000, "height": %d }, "text": "@KeyBindingTypeCustom", "style": "$StyleSettingsText" } },\n'
                      % (n, _CUSTOM_Y[len(_CUSTOM_ALL) + n], _CUSTOM_LINE_H) for n in range(_CUSTOM_TEST_ROWS)) +
            # 手柄模式的选中框（同符文之语清单 TouchRwSel）：框住十字键选中的那一行，宿主摆（dm_custom.c）；触屏模式一直在屏外（只把 x 挪出去、y 留在内容范围内：滚动区按子控件的范围算内容高度，y 放到 99999 会把可滚范围撑到十万）。和各行在同一个容器里，跟着滚
@@ -1339,7 +1646,12 @@ PRESENT['controller/console/videooptionspanelhd.json'] = _custom_page
 # 手柄版选项页：原版页签条不动，只把第一项「视频」换成「自定义」——它打开的视频页就是上面那份自定义页（两种模式同一份内容）
 # Controller options page: the original tab bar is untouched, only the first item "Video" is replaced by "Custom"; the video page it opens is the Custom
 # page above (same content in both modes)
-def pad_settings(s): return _sub1(s, '"@OptionsMenuVideo"', '"@KeyBindingTypeCustom"')   # 原版串：自定义 / Custom（跟游戏语言走） | original string: "Custom" in Chinese / English (follows the game language)
+def pad_settings(s):
+    custom = '"@dmTabCustom"' if os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1' else '"@KeyBindingTypeCustom"'
+    s = _sub1(s, '"@OptionsMenuVideo"', custom)
+    if os.environ.get('DM_OVERLAY_NO_ICLOUD') == '1':
+        s = _android_short_settings_tabs(s, settings_label=True)
+    return s
 def pad_custom_page(s): return _custom_page(s)[0]
 # 挂进 PRESENT：build_ingame 对同一份文件（往选项页插「应用 / 默认 / 放弃」）会先套这里的变换再插按钮，不会出两份覆盖互相盖掉
 # Hooked into PRESENT: for the same file (inserting 「应用 / 默认 / 放弃」(Apply / Default / Discard) into the options page) build_ingame applies the transform here first and then inserts the buttons, so two overlays that overwrite each other are not produced
@@ -1413,7 +1725,8 @@ def _row_height(fn):
     def g(text):
         text, n = fn(text); a = '"rowHeight": "$OptionsTableRowHeight"'
         if a not in text: raise SystemExit('touch_layout：选项表的 rowHeight 不是原样（原版布局变了？）')
-        return text.replace(a, '"rowHeight": 180'), n + text.count(a)
+        text, count = text.replace(a, '"rowHeight": 180'), text.count(a)
+        return text.replace('"$OptionsDividerRect"', '{ "x": 0, "y": 150 }'), n + count
     return g
 for _k in ('soundoptionspanelhd.json', 'gameplayoptionspanelhd.json', 'onlinegameoptionspanelhd.json'): PRESENT[_k] = _row_height(PRESENT[_k])
 

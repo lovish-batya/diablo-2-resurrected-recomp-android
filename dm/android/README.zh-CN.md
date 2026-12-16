@@ -17,7 +17,7 @@ English: [README.md](README.md)
 
 ## 玩家怎么装
 
-0.2.0 之前此分支没有发布过版本。安卓版本从 0.1.0（版本代码 100）开始，当前版本是 0.2.0（版本代码 200）；安卓通常无法直接覆盖安装版本代码更高的旧版，也会拒绝签名密钥不同的更新。替换旧版前请备份应用数据；卸载可能会删除这些数据。
+0.2.0 之前此分支没有发布过版本。安卓版本从 0.1.0（版本代码 100）开始，当前版本是 0.3.0（版本代码 300）；安卓通常无法直接覆盖安装版本代码更高的旧版，也会拒绝签名密钥不同的更新。替换旧版前请备份应用数据；卸载可能会删除这些数据。
 
 发布页的 `D2RMobile-android.apk` 不含任何游戏内容（由 `dm/android/tools/shell_apk.sh` 出：三张从游戏文件生成的表换成替身，运行时读导入的 `derived.tsv`，做法同 iOS 壳）。游戏内容用你自己的游戏文件在电脑上做：
 
@@ -67,7 +67,7 @@ gradle -p dm/android :app:assembleDebug :app:lintDebug \
   -PdmPython=/absolute/path/to/python
 ```
 
-APK 位于 `dm/android/app/build/outputs/apk/debug/app-debug.apk`，原生链接启用 `--no-undefined`。`-PdmPrebuiltJni=...` 只供使用已有库打包，不是当前原生源码编译通过的证据。
+APK 位于 `dm/android/app/build/outputs/apk/debug/app-debug.apk`，原生链接启用 `--no-undefined`。`-PdmPrebuiltJni=...` 仅接受导出的覆盖层指纹与当前源码一致的 arm64 库；不含该符号的旧库需要从源码重编。这是兼容性检查，不验证不受信任的库的来源。
 
 在 Linux 或 WSL 上，可用 `dm/android/docker/` 在容器里跑同一构建，上述版本均已钉死，不需要在 Windows 侧装 Python、NDK 或 CMake：
 
@@ -197,7 +197,7 @@ python dm/android/tools/stage_touch_assets.py --native-art <仓外native-art>/To
 
 ## Debug性能参数
 
-仅CMake的Debug配置读取`<files>/dm/android-debug.env`，Release不包含读取函数或调用。它与游戏通用`env`不同，只接受`DM_3D_SCALE`、`DM_3D_SCALE_DYN`、`DM_3D_SCALE_FLOOR`，每行一个`KEY=VALUE`。支持空行、`#`注释及CRLF；未知/重复键、文件超过4096字节、行超过127字符、非有限值/错误数字、非法开关、下限高于起点均整份拒绝。起点和下限范围为0.50至1.00，DYN只允许0或1。日志仅记录接受/拒绝，不输出数值。
+仅CMake的Debug配置读取`<files>/dm/android-debug.env`，Release不包含读取函数或调用。它与游戏通用`env`不同，只接受`DM_3D_SCALE`、`DM_3D_SCALE_DYN`、`DM_3D_SCALE_FLOOR`、`DM_PUMP_TIME_PROF`、`DM_SETTINGS_INPUT_PROBE`，每行一个`KEY=VALUE`。支持空行、`#`注释及CRLF；未知/重复键、文件超过4096字节、行超过127字符、非有限值/错误数字、非法开关、下限高于起点均整份拒绝。起点和下限范围为0.50至1.00，开关只允许0或1。日志仅记录接受/拒绝，不输出数值。
 
 安卓默认比例上限0.85（其他手机平台0.75）、动态比例开启、下限0.60。固定比例A/B对照示例：
 
@@ -207,4 +207,16 @@ DM_3D_SCALE_DYN=0
 DM_3D_SCALE_FLOOR=0.60
 ```
 
+设置`DM_PUMP_TIME_PROF=1`可启用进程内宿主模块CPU时间诊断，详见`dm/host/tests/README-pump-prof.md`。它不是GPU时间、墙钟时间或采样CPU性能分析，且诊断本身会增加开销。
+
+`DM_SETTINGS_INPUT_PROBE=1`可选择启用有界输入顺序与编年史下拉观察器；仅Debug构建的`com.lovish.d2rmobile.testprobe`进程可启用，默认关闭。下拉观察器只记录弹出状态和识别到的排序选项序号；应用已有日志可能包含触摸或游戏坐标，必须保留在本地。启用方法、覆盖限制和宿主测试见[观察器文档](tests/SETTINGS_INPUT_PROBE.md)。
+
 同步仍开启；此文件不能覆盖同步、帧重叠或其他设置。解析器回归位于`dm/android/tests/test_debug_env.c`，可独立于游戏构建运行。
+
+### Debug期望上屏时刻A/B
+
+安卓Vulkan的窄范围同进程实验：启动前在`<files>/dm/gfx-present-ts-ab`写入5至3600之间的整数秒（例如`30`），并选择60 FPS上限。删除标记并重启即可关闭。仅Debug包含；Release与OHOS不包含。仅当启动时已开启期望上屏时刻且`VK_GOOGLE_display_timing`及其函数可用时激活。仅标记不存在（ENOENT）时静默忽略；打开、读取及关闭错误均记录日志，格式错误、超出范围或超过16字节的标记均记录并拒绝，实验保持关闭。任一次出图周期不约为1/60秒或单调时钟失败，实验即停止并恢复启动行为；请检查日志。
+
+从附加时间结构开始，随后交替附加和省略。每阶段**至少**持续指定秒数，到下次出图时切换；长时间暂停不会跳过阶段。不更改所选帧率上限、FIFO交换链、图像数或同步。这**不等同于**启动时`gfx-present-ts=0` / `DM_PRESENT_TS=0`（该模式也会影响交换链图像数）。切换时重置PLL，并丢弃之前开启阶段延迟到达的反馈。
+
+`NVN present-ts-ab`日志记录激活状态、交换链图像数和每阶段首帧的附加状态、`CLOCK_MONOTONIC`决策与返回纳秒时间、出图序号、present ID、周期及Vulkan结果。返回时间读取失败会记录并停止实验。这些是CPU提交边界，**不是**实际上屏时间；排队帧和合成器延迟可能跨阶段。用同一时钟关联SurfaceFlinger采样，舍弃边界与稳定期，并核对出图成功及60 FPS周期稳定；暂停、生命周期变化、交换链重建、刷新率变化或出图失败会使受影响区间无效。诊断本身有计时及日志开销，无需采集画面。

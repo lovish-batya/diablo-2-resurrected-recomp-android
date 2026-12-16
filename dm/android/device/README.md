@@ -7,6 +7,9 @@ The app prepares the game on the phone from the player's own files: a Switch key
 
 `DmActivity` checks for an installed generation (`PrepareService.store(...).current(false)`, see `GenerationStore`).
 With none (and no earlier import pack), it opens `SetupActivity`:
+An incompatible or damaged existing generation instead offers an explicit
+repreparation action before import or native startup. Cancelling leaves the
+existing generation and saves in place.
 
 1. The player picks `prod.keys` (`ACTION_OPEN_DOCUMENT`) and the package folder (`ACTION_OPEN_DOCUMENT_TREE`).
    Packages are listed recursively (to a small depth) and the Diablo II: Resurrected title ids are preselected.
@@ -17,7 +20,18 @@ With none (and no earlier import pack), it opens `SetupActivity`:
    `DM_STAGE_MARKS=1` for progress), **assemble** (`device_assemble.py` moves the pack and the needed game
    archives into the bundle layout `android/` + `data/`), then the job writes a manifest and `GenerationStore`
    switches to the new generation atomically. The runtime reads the generation exactly like a private bundle.
-4. Storage needed: about `2 x packages + 9 GiB` while preparing (checked before starting).
+4. The free-space gate is `2 × selected package bytes + 9 GiB + 64 MiB`,
+   in addition to storage already occupied by the existing generation and inputs.
+   The setup screen displays it, and the service checks again at runtime before
+   preparation and after preparing its tools. Preparation cannot start with
+   unknown reported file sizes; changed sizes abort staging. This is a conservative
+   estimate, not a guarantee: actual extraction and other apps may need more.
+   The immediately previous committed generation is retained for recovery.
+   After a later successful upgrade, only a previous generation recorded by
+   this app may be reclaimed; unknown/interrupted generations are not deleted.
+   Retained generations continue to use storage and there is no cleanup UI.
+   Failure to update the recovery pointer or remove an older recorded generation
+   emits a sanitized warning and does not undo a successful switch.
 
 ## Tools
 

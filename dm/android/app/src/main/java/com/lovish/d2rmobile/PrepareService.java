@@ -138,21 +138,31 @@ public final class PrepareService extends Service {
             DeviceRuntime runtime = new DeviceRuntime(this);
             if (!runtime.available()) { finish(PreparationJob.State.FAILED, getString(R.string.dmAndroidSetupNoTools), null); return; }
             File root = root(this);
-            synchronized (RECOVERY) {
-                PreparationJob.recover(root);
-                store(this).recover();
-            }
-            runtime.prepare();
             ContentResolver resolver = getContentResolver();
             List<PreparationJob.Opener> openers = new ArrayList<>();
             long total = 0;
             for (String text : packages) {
                 SafPackages.Doc doc = SafPackages.describe(resolver, Uri.parse(text));
+                if (doc.size < 0) {
+                    finish(PreparationJob.State.FAILED, getString(R.string.dmAndroidSetupSizeUnknown), null);
+                    return;
+                }
                 openers.add(opener(resolver, doc));
-                total += Math.max(0, doc.size);
+                total = PrepareSteps.addPackageBytes(total, doc.size);
             }
+            long required = PreparationJob.requiredFreeSpace(PrepareSteps.requiredBytes(total));
+            if (required == Long.MAX_VALUE || root.getParentFile().getUsableSpace() < required) {
+                finish(PreparationJob.State.FAILED, getString(R.string.dmAndroidSetupSpaceLow), null);
+                return;
+            }
+            synchronized (RECOVERY) {
+                PreparationJob.recover(root);
+                store(this).recover();
+            }
+            runtime.prepare();
             PreparationJob.Inputs inputs = new PreparationJob.Inputs(opener(resolver, Uri.parse(keys)), null, openers);
-            PreparationJob next = new PreparationJob(root, store(this), PrepareSteps.create(runtime), inputs,
+            PreparationJob next = new PreparationJob(root, store(this),
+                    PrepareSteps.create(runtime, OverlayIdentity.expected(BuildConfig.DM_OVERLAY_VARIANT)), inputs,
                     new PreparationJob.Options(PrepareSteps.requiredBytes(total), false), this::onState);
             synchronized (PrepareService.class) {
                 if (cancelEarly) { finish(PreparationJob.State.CANCELLED, null, null); return; }
@@ -160,8 +170,12 @@ public final class PrepareService extends Service {
             }
             next.start();
             PreparationJob.Outcome outcome = next.await(Long.MAX_VALUE / 4);
+            String message = outcome == null ? null : outcome.message;
+            if (PrepareSteps.SIZE_UNKNOWN.equals(message)) message = getString(R.string.dmAndroidSetupSizeUnknown);
+            else if (PrepareSteps.SIZE_CHANGED.equals(message)) message = getString(R.string.dmAndroidSetupSizeChanged);
+            else if ("Not enough free storage.".equals(message)) message = getString(R.string.dmAndroidSetupSpaceLow);
             finish(outcome == null ? PreparationJob.State.FAILED : outcome.state,
-                    outcome == null ? null : outcome.message, outcome == null ? null : outcome.generation);
+                    message, outcome == null ? null : outcome.generation);
         } catch (IOException | RuntimeException e) {
             finish(PreparationJob.State.FAILED, getString(R.string.dmAndroidSetupFailed,
                     e.getClass().getSimpleName()), null);

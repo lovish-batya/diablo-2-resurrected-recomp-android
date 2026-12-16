@@ -27,6 +27,15 @@
 #include "lifecycle_dispatch.h"
 #include "overlay_validate.h"
 #include "dm_overlay_contract.h"
+
+/* The exported, read-only identity is also the value used by native validation.
+ * Prebuilt packaging verifies this exact ELF symbol before accepting the library. */
+__attribute__((visibility("default"), used))
+const char dm_overlay_identity_v1[] = DM_OVERLAY_SOURCE_SHA256;
+#ifdef DM_SETTINGS_INPUT_PROBE
+#include "settings_input_probe.h"
+#include <fcntl.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -44,18 +53,71 @@ void dm_sharelog_init(void (*cb)(void));   // dm/host/diag.c
 static char g_files[1024], g_ext[1024], g_src[1024], g_runtime[1100];
 static FILE *g_logf;
 
+#if defined(DM_ANDROID_DEBUG_ENV) && defined(DM_TESTPROBE_LAUNCH)
+#include "scale_launch.h"
+#include <fcntl.h>
+static pthread_mutex_t scale_launch_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct probe_state scale_launch;
+static int scale_launch_normal_seen;
+static int scale_put(const char *k, const char *v, int replace, void *ctx) {
+    (void)ctx; return setenv(k, v, replace);
+}
+static const char *scale_get(const char *k, void *ctx) { (void)ctx; return getenv(k); }
+static int scale_debug_absent(const char *files) {
+    char path[1200];
+    int n = snprintf(path, sizeof path, "%s/dm/android-debug.env", files);
+    return n > 0 && n < (int)sizeof path && probe_debug_file_absent(path);
+}
+static int scale_process_name(char *name, size_t size) {
+    int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, name, size); close(fd);
+    return n > 0 && (size_t)n <= size && memchr(name, 0, (size_t)n) != NULL;
+}
+#endif
+
 #ifdef DM_ANDROID_DEBUG_ENV
 #include "debug_env.h"
 /* 专用调试文件只供性能A/B，不读取游戏通用env，也不开放同步等危险键。
  * This dedicated performance A/B file is separate from the game's general env and never exposes synchronization keys. */
-static void debug_environment(void) {
+static int debug_environment(void) {
     char path[1200];snprintf(path,sizeof path,"%s/dm/android-debug.env",g_files);
     dm_android_debug_values values;
     int result=dm_android_debug_load(path,&values);
-    if(result<0) { LOG("boot: debug environment rejected");return; }
-    if(!result)return;
-    for(unsigned i=0;i<3;++i)if(values.present&(1u<<i))setenv(dm_android_debug_keys[i],values.value[i],1);
+    if(result<0) { LOG("boot: debug environment rejected");return 0; }
+    if(!result)return 0;
+    for(unsigned i=0;i<DM_ANDROID_DEBUG_KEY_COUNT;++i)if((values.present&(1u<<i)) && setenv(dm_android_debug_keys[i],values.value[i],1)) { LOG("boot: debug environment could not apply %s",dm_android_debug_keys[i]);return 0; }
     LOG("boot: debug environment allowlist applied");
+    return (values.present & (1u<<4)) && !strcmp(values.value[4], "1");
+}
+#endif
+#ifdef DM_SETTINGS_INPUT_PROBE
+static int settings_probe_test_process(void) {
+    char name[sizeof "com.lovish.d2rmobile.testprobe"];
+    int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    size_t off = 0;
+    while (off < sizeof name) {
+        ssize_t n = read(fd, name + off, sizeof name - off);
+        if (n <= 0) { close(fd); return 0; }
+        off += (size_t)n;
+    }
+    close(fd);
+    return dm_settings_probe_process_matches(name, sizeof name);
+}
+static void settings_probe_report(dm_settings_probe_report r) {
+    /* Aggregate counts only. Coverage is intentionally incomplete. */
+    __android_log_print(ANDROID_LOG_INFO, "dm-settings-probe",
+        "v=1 incomplete=%u snapshot_busy=%u pretrigger_unobserved=1 guest_dispatch_partial=1 pad_delivery_unobserved=1 "
+        "enq=%u down=%u move=%u up=%u cancel=%u queue_drop=%u batch=%u raw=%u pad=%u sample=%u "
+        "dispatch_begin=%u dispatch_end=%u shadow=%u dispatch_before=%u overlap=%u open=%u unmatched=%u "
+        "budget_drop=%u contention_drop=%u",
+        r.incomplete, r.snapshot_busy, r.count[DM_SP_TOUCH_ENQUEUE], r.count[DM_SP_TOUCH_DOWN],
+        r.count[DM_SP_TOUCH_MOVE], r.count[DM_SP_TOUCH_UP], r.count[DM_SP_TOUCH_CANCEL],
+        r.queue_dropped, r.count[DM_SP_TOUCH_BATCH], r.count[DM_SP_RAW_TOUCH],
+        r.count[DM_SP_PAD_UPDATE], r.count[DM_SP_SAMPLE], r.count[DM_SP_DISPATCH_BEGIN], r.count[DM_SP_DISPATCH_END],
+        r.shadow_attempt, r.dispatch_before_shadow, r.dispatch_overlap, r.dispatch_open,
+        r.dispatch_unmatched, r.budget_dropped, r.contention_dropped);
 }
 #endif
 
@@ -153,6 +215,39 @@ static void load_env_file(const char *dir) {
     fclose(fp);
 }
 
+#if defined(DM_ANDROID_DEBUG_ENV) && defined(DM_TESTPROBE_LAUNCH)
+JNIEXPORT jboolean JNICALL Java_com_lovish_d2rmobile_DebugScaleActivity_nativeArm(
+        JNIEnv *env, jclass cls, jstring files, jstring ext, jint scale) {
+    (void)cls;
+    pthread_mutex_lock(&scale_launch_lock);
+    const char *f = files ? (*env)->GetStringUTFChars(env, files, NULL) : NULL;
+    const char *x = f && ext ? (*env)->GetStringUTFChars(env, ext, NULL) : NULL;
+    char name[128], runtime[1100], mainfile[1200];
+    int ok = 0;
+    if (!f || !x || strlen(f) >= sizeof g_files || strlen(x) >= sizeof g_ext ||
+        !scale_process_name(name, sizeof name) ||
+        probe_arm(&scale_launch, name, scale, scale_debug_absent(f), scale_launch_normal_seen))
+        goto done;
+    snprintf(runtime, sizeof runtime, "%s/dm", f);
+    snprintf(mainfile, sizeof mainfile, "%s/out/main.patched.bin", runtime);
+    // The experiment never falls back to a possibly unprepared external runtime.
+    if (access(mainfile, R_OK)) goto done;
+    // Exactly once, BEFORE surface/overlay/host setup can read cached scale.
+    // The dedicated debug file is never consumed on this launch.
+    load_env_file(runtime);
+    if (probe_apply(&scale_launch, scale_put, scale_get, NULL)) goto done;
+    ok = 1;
+    LOG("scale probe: source=protected-intent scale=%s dyn=0 gpu=0 pid=%d",
+        scale == 60 ? "0.60" : "0.75", (int)getpid());
+done:
+    if (!ok) { scale_launch.phase = PROBE_FAILED; LOG("scale probe rejected: native arm failed; fresh process required"); }
+    if (f) (*env)->ReleaseStringUTFChars(env, files, f);
+    if (x) (*env)->ReleaseStringUTFChars(env, ext, x);
+    pthread_mutex_unlock(&scale_launch_lock);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+#endif
+
 // 走覆盖层的自定义开关（物品注释与旧译名，#191）：打包时 gen_romfs_overlay.py 在 overlay 旁边出了各开关组合的完整覆盖层
 // overlay_variants/<键+键…>（d2rm_android.py 带进导入包）。照 iOS main.m：挑键集合与开着的开关正好相等的那份，核过它自己的清单，
 // 写成「变体:overlay」返回 1——DM_ROMFS_OVERLAY 可以有多层、前面优先：游戏数据用变体那份，触屏素材只在 overlay 里、照常找到。
@@ -186,7 +281,7 @@ static int overlay_variant(const char *overlay, char *out, size_t n) {
         for (char *k = strtok_r(t, "+", &sp); k; k = strtok_r(NULL, "+", &sp)) { cnt++; all &= dm_custom_get(k) != 0; }
         if (!all || cnt != on) continue;
         char path[1400], reason[256]; snprintf(path, sizeof path, "%s/%s", vdir, names[i]);
-        dm_overlay_result r = dm_overlay_validate(path, DM_OVERLAY_SOURCE_SHA256, reason, sizeof reason);
+        dm_overlay_result r = dm_overlay_validate(path, dm_overlay_identity_v1, reason, sizeof reason);
         if (r != DM_OVERLAY_OK) { LOG("boot: 【红】覆盖层变体 %s 不能用（%d：%s），按开关全关启动", names[i], r, reason); return 0; }
         if (snprintf(out, n, "%s:%s", path, overlay) >= (int)n) return 0;
         LOG("boot: 覆盖层变体 %s（开关开着，叠在 overlay 前面）", names[i]); return 1; }
@@ -203,7 +298,7 @@ static void share_log(void) {
     front_android_share_log(p);
 }
 
-JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *env, jclass cls, jstring files, jstring ext, jstring src, jstring lang) {
+static jint dm_native_start(JNIEnv *env, jclass cls, jstring files, jstring ext, jstring src, jstring lang) {
     (void)cls;
     static int started; if (started) return 0;
     const char *f = (*env)->GetStringUTFChars(env, files, NULL), *x = (*env)->GetStringUTFChars(env, ext, NULL), *s = (*env)->GetStringUTFChars(env, src, NULL), *lg = (*env)->GetStringUTFChars(env, lang, NULL);
@@ -220,7 +315,11 @@ JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *
     mkdirs(g_runtime);
     log_init();
     dm_sharelog_init(share_log);
+#if defined(DM_ANDROID_DEBUG_ENV) && defined(DM_TESTPROBE_LAUNCH)
+    if (scale_launch.phase == PROBE_FRESH) load_env_file(g_runtime);
+#else
     load_env_file(g_runtime);
+#endif
     LOG("boot: 内部目录 %s，外部目录 %s，资源 %s，系统语言 %s", g_files, g_ext, g_src, lg);
     char romfs[1100], save[1100], temp[1100];
     snprintf(romfs, sizeof romfs, "%s/romfs", g_files); snprintf(save, sizeof save, "%s/save", g_files); snprintf(temp, sizeof temp, "%s/temp", g_files);
@@ -229,7 +328,16 @@ JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *
     LOG("boot: 资源链接 %d 个文件", n);
     setenv("DM_ROMFS", romfs, 0); setenv("DM_SAVE", save, 0); setenv("DM_TEMP", temp, 0);
 #ifdef DM_ANDROID_DEBUG_ENV
-    debug_environment();
+    int settings_probe_requested = 0;
+#if defined(DM_TESTPROBE_LAUNCH)
+    if (scale_launch.phase == PROBE_FRESH)
+#endif
+        settings_probe_requested = debug_environment();
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_configure(settings_probe_requested && settings_probe_test_process());
+#else
+    (void)settings_probe_requested;
+#endif
 #endif
     // 被更新的 GPU 结果覆盖、又只有 GPU 读的存储写回不做（引擎的 gfx-wb-skip；标记文件仍优先）：营地每帧省 1.37 MB、约 1 ms 的回读。
     // Storage writebacks that a newer GPU result supersedes and only the GPU reads are dropped (the engine's gfx-wb-skip; a
@@ -360,13 +468,13 @@ JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *
     // 启动前核必需覆盖层；旧资源不能自动补指纹，也不能带着错误资源进入游戏。
     // Validate the required overlay before starting; never stamp old resources or enter with mismatched content.
     char overlay_reason[256];
-    dm_overlay_result overlay = dm_overlay_validate(required, DM_OVERLAY_SOURCE_SHA256, overlay_reason, sizeof overlay_reason);
+    dm_overlay_result overlay = dm_overlay_validate(required, dm_overlay_identity_v1, overlay_reason, sizeof overlay_reason);
     if (overlay == DM_OVERLAY_OK) overlay = dm_overlay_require_touch_art(required, overlay_reason, sizeof overlay_reason);
     if (overlay != DM_OVERLAY_OK) {
         LOG("boot: overlay rejected (%d): %s", overlay, overlay_reason);
         return overlay == DM_OVERLAY_MISSING ? -9 : -10;
     }
-    LOG("boot: overlay verified source=%s", DM_OVERLAY_SOURCE_SHA256);
+    LOG("boot: overlay verified source=%s", dm_overlay_identity_v1);
     char layered[2800];
     setenv("DM_ROMFS_OVERLAY", overlay_variant(required, layered, sizeof layered) ? layered : required, 1);
     if (!lifecycle_ready()) return -8;
@@ -374,6 +482,30 @@ JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *
     pthread_t th; int rc = pthread_create(&th, &a, host_thread, NULL); pthread_attr_destroy(&a);
     if (!rc) { started = 1; pthread_detach(th); }
     return rc ? -1 : n;
+}
+
+JNIEXPORT jint JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeStart(JNIEnv *env, jclass cls, jstring files, jstring ext, jstring src, jstring lang) {
+#if defined(DM_ANDROID_DEBUG_ENV) && defined(DM_TESTPROBE_LAUNCH)
+    pthread_mutex_lock(&scale_launch_lock);
+    int valid = 1;
+    if (scale_launch.phase != PROBE_FRESH) {
+        const char *f = files ? (*env)->GetStringUTFChars(env, files, NULL) : NULL;
+        valid = f && scale_launch.phase == PROBE_RUNNING &&
+            scale_debug_absent(f) && !probe_verify(&scale_launch, scale_get, NULL) &&
+            !scale_launch_normal_seen;
+        if (f) (*env)->ReleaseStringUTFChars(env, files, f);
+    }
+    scale_launch_normal_seen = 1;
+    jint result = valid ? dm_native_start(env, cls, files, ext, src, lang) : -11;
+    if (!valid || (scale_launch.phase != PROBE_FRESH && result < 0)) {
+        scale_launch.phase = PROBE_FAILED;
+        LOG("scale probe rejected: native start failed; fresh process required");
+    }
+    pthread_mutex_unlock(&scale_launch_lock);
+    return result;
+#else
+    return dm_native_start(env, cls, files, ext, src, lang);
+#endif
 }
 
 static ANativeWindow *g_win;
@@ -431,6 +563,9 @@ JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeSurface(JNIEnv
 // Touch points: Java hands over the whole set of normalized coordinates by finger slot number (lowest free slot, unchanged until lifted), n = 0 = all lifted
 JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeTouch(JNIEnv *env, jclass cls, jint n, jintArray ids, jfloatArray xs, jfloatArray ys) {
     (void)cls;
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_event(DM_SP_RAW_TOUCH, 1);
+#endif
     dm_touch t[16]; if (n > 16) n = 16; if (n < 0) n = 0;
     jint id[16]; jfloat x[16], y[16];
     if (n) { (*env)->GetIntArrayRegion(env, ids, 0, n, id); (*env)->GetFloatArrayRegion(env, xs, 0, n, x); (*env)->GetFloatArrayRegion(env, ys, 0, n, y); }
@@ -443,6 +578,9 @@ JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeTouch(JNIEnv *
 // controller the buttons are ORed and the touch stick wins (fill in hle_hid.c).
 JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativePad(JNIEnv *env, jclass cls, jlong buttons, jint lx, jint ly, jint rx, jint ry) {
     (void)env; (void)cls;
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_event(DM_SP_PAD_UPDATE, 1);
+#endif
     // 按下沿记一条（最多 30 条），用来确认手柄通着、键位对 | Log each press edge (at most 30) to show the controller works and the bits are right
     static uint64_t prev;
     static int logged;
@@ -473,6 +611,10 @@ JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativePadGlyph(JNIEn
 JNIEXPORT void JNICALL Java_com_lovish_d2rmobile_DmActivity_nativeFocus(JNIEnv *env, jclass cls, jint ev) {
     (void)env; (void)cls;
     dm_android_touch_focus(ev == 2 || ev == 3);
+#ifdef DM_SETTINGS_INPUT_PROBE
+    dm_settings_probe_report report;
+    if (dm_settings_probe_focus(ev, &report)) settings_probe_report(report);
+#endif
     if (lifecycle_ready()) {
         dm_lifecycle_post(&g_lifecycle, ev);
         __android_log_print(ANDROID_LOG_INFO, "dm-lifecycle", "UI posted event=%d", ev);

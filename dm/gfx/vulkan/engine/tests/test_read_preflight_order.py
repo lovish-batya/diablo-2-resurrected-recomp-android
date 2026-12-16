@@ -23,6 +23,17 @@ def entry_prefix(source, name):
 PREFLIGHT = "void preflight_cpu_reads(){if(read_preflight)resolve_pending();}"
 DEFAULT_ON = "bool read_preflight=true;"
 INVARIANT = 'need(!read_preflight || (pending_writebacks.empty() && pending_reports.empty()),"Unresolved CPU reads at descriptor entry");'
+# The opt-in diagnostic emits metadata only: it does not acquire renderer/image
+# references. Its exact guarded prefix must remain ahead of draw preflight so
+# the ordinal slice includes preflight events. Default builds compile it out.
+DRAW_DIAGNOSTIC = """
+#ifdef XBG_PROVENANCE_WINDOW
+    // Start/stop the slice before this invocation's preflight can log events.
+    // The later validation or translation can still fail or skip this draw.
+    if(provenance_file && provenance.selected && count>0 && first>=0 && (indexed?indexed->instances>0:instances>0))
+        provenance_draw(provenance.shader_selected && state.shader[4]?state.shader[4]->key.c_str():nullptr);
+#endif
+    """
 
 
 def check(source):
@@ -36,6 +47,8 @@ def check(source):
             if not tail.startswith(lock):
                 raise AssertionError("present preflight requires engine lock")
             tail = tail[len(lock):]
+        if name == "draw" and tail.startswith(DRAW_DIAGNOSTIC):
+            tail = tail[len(DRAW_DIAGNOSTIC):]
         if not tail.startswith("preflight_cpu_reads();"):
             raise AssertionError(name + ": preflight must precede all acquired references")
     _, tail = entry_prefix(source, "descriptors")

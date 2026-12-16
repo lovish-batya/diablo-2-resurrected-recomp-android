@@ -17,6 +17,10 @@ def stage(native_art, hud, overlay):
     Accept generator PNGs and HUD references only, never source code, saves or signing files.
     """
     native_art, hud, overlay = map(Path, (native_art, hud, overlay))
+    variant = overlay_contract.variant_from_environment()
+    source_sha = overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3], variant)
+    # Never relabel an overlay generated for another source or variant.
+    overlay_contract.verify_manifest(overlay, source_sha)
     required = {f'dm_native_skill_{i}.png' for i in range(9)}
     required.update(('dm_native_map.png', 'dm_native_menu.png', 'dm_native_circle.png'))
     for name in sorted(required):
@@ -55,7 +59,6 @@ def stage(native_art, hud, overlay):
     if not socket.is_file() or socket.is_symlink():
         raise ValueError('missing or unsafe socket art: dm_mobile_socket.png')
     shutil.copyfile(socket, overlay / 'touchart' / 'dm_mobile_socket.png')
-    source_sha = overlay_contract.source_fingerprint(Path(__file__).resolve().parents[3])
     overlay_contract.write_manifest(overlay, source_sha)
     entries = overlay_contract.verify_manifest(overlay, source_sha)
     print(json.dumps({'source_sha256': source_sha, 'overlay_files': len(entries), 'native_art': len(required), 'hud': len(files)}, sort_keys=True))
