@@ -6,7 +6,7 @@ The app prepares the game locally from files you provide. **The APK and this rep
 
 ## Android setup
 
-Download the APK from the [v0.3.1 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.1). Version 0.3.1 updates the Android version metadata and setup documentation; app functionality is unchanged from 0.3.0. The app prepares the game on the phone from files you provide.
+Download the latest APK from the [releases page](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/latest). The source is prepared for v0.3.1, a version-metadata and documentation update with no app functionality changes. Until its APK is built and published, v0.3.0 remains the latest downloadable release.
 
 For setup, use an ARM64 device running Android 12 or later with Vulkan 1.1, your own Switch `prod.keys` and base/update `.nsp` files (version 1.0.34.0 or 1.0.35.0), and sufficient free storage. Install the APK, select your keys and game folder in the app, review its storage estimate, then tap **Prepare the game**. The estimate is twice the selected package sizes plus 9 GiB and 64 MiB; actual needs can be higher. Back up saves before updating or reinstalling.
 
