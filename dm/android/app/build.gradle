@@ -74,8 +74,8 @@ android {
         targetSdk 36
         // versionCode = 主 × 10000 + 次 × 100 + 修订；后续版本须递增。
         // versionCode = major × 10000 + minor × 100 + patch; increment it for future releases.
-        versionCode 300
-        versionName '0.3.0'
+        versionCode 301
+        versionName '0.3.1'
         ndk { abiFilters 'arm64-v8a' }
         if (!prebuilt) externalNativeBuild { cmake {
             arguments "-DDM_GEN_DIR=${project.findProperty('dmGenDir') ?: ''}"
@@ -131,7 +131,7 @@ def zipDeviceScripts = tasks.register('zipDeviceScripts', Zip) {
     }
 }
 // -PdmToolsDir=<目录>：设备工具目录（dm/android/device/assemble_tools.py 组装并校验）。没给就不带准备工具，App 的设置页会提示。
-// -PdmToolsDir=<directory>: the device tools directory (assembled and validated by dm/android/device/assemble_tools.py). Without it the build carries no preparation tools and the setup screen says so.
+// -PdmToolsDir=<directory>: device tools directory (assembled and validated by dm/android/device/assemble_tools.py). Without it the build carries no preparation tools and the setup screen says so.
 if (project.findProperty('dmToolsDir')) {
     android {
         sourceSets {
