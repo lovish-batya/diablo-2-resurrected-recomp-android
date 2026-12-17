@@ -2,7 +2,7 @@
 
 中文：[ANDROID.zh-CN.md](ANDROID.zh-CN.md)
 
-The source is prepared for v0.3.1, a version-metadata and documentation update with no app functionality changes. Until its APK is built and published, v0.3.0 remains the latest downloadable release. The APK contains no game content: the app prepares the game on your device from your own files. The normal setup does not require a computer, adb or Android Studio.
+[D2R Mobile v0.3.0](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0) is the current release. Its APK contains no game content: the app prepares the game on your device from your own files. The normal setup does not require a computer, adb or Android Studio.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ The 0.3.0 upgrade, re-preparation, startup and selected touch/gamepad settings w
 
 ## Set up on the device
 
-1. Download `D2RMobile-android.apk` from the [latest release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/latest) and install it. Allow installation from your chosen source if Android asks.
+1. Download `D2RMobile-android.apk` from the [v0.3.0 release](https://github.com/lovish-batya/diablo-2-resurrected-recomp-android/releases/tag/v0.3.0) and install it. Allow installation from your chosen source if Android asks.
 2. Open the app and choose **Select prod.keys**, then **Select game folder**. Select the folder containing your base and update packages using Android's file picker.
 3. Check the detected package selection and the displayed storage estimate, then choose **Prepare the game**. The app extracts and converts the files locally; the screen estimates 15–20 minutes, but time varies by device. Keep the device charged.
 4. Follow the progress on the screen or notification. You can cancel there; once preparation completes, choose **Start game**.
@@ -86,7 +86,7 @@ The optional `--shell` route can use a compatible tools ZIP from the same releas
 python3 dm/tools/d2rm_android.py --shell <path to D2RMobile-shell-build-input.zip> <game files directory> <output directory>
 ```
 
-The published v0.3.0 release contains only the APK, **not** `D2RMobile-shell-build-input.zip`. Do not substitute a ZIP from another release. If you have a compatible matching bundle, the tool uses its prebuilt shader translator and texture library where available; otherwise build the required tools.
+The v0.3.0 release publishes only the APK, **not** `D2RMobile-shell-build-input.zip`. Do not substitute a ZIP from another release. If you have a compatible matching bundle, the tool uses its prebuilt shader translator and texture library where available; otherwise build the required tools.
 
 `--shell` also accepts an Android-only tools bundle with the same asset name.
 Legacy iOS shell ZIPs remain supported. The Android-only format checks its

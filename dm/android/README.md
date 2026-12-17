@@ -25,7 +25,7 @@ player" below.
 ## Installing as a player
 
 This fork had no published releases before 0.2.0. Its Android versions started at 0.1.0
-(version code 100); the current version is 0.3.1 (version code 301). Android will not
+(version code 100); the current version is 0.3.0 (version code 300). Android will not
 normally upgrade an existing install with a higher version code, and it refuses an update
 signed with a different key. Back up app data before replacing an older install;
 uninstalling may delete that data.
