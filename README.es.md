@@ -1,6 +1,6 @@
 # D2R Mobile
 
-> **Acerca de esta rama.** Este repositorio es una continuación independiente, solo para Android, de la rama de Android de [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **basada en la versión 2.3.8 de ese proyecto**. El motor del juego, la capa de gráficos NVN-a-Vulkan, los controles táctiles y casi todo el trabajo de jugabilidad pertenecen a los autores de la rama original y sus colaboradores (consulta [Agradecimientos](#agradecimientos)); esta rama mantiene ese trabajo bajo la misma licencia MIT y toma su propio camino en el empaquetamiento. Las versiones se reinician en **0.1.0** aquí; la versión actual es **0.3.0**.
+> **Acerca de esta rama.** Este repositorio es una continuación independiente, solo para Android, de la rama de Android de [jhaizhou-ops/d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), **basada en la versión 2.3.8 de ese proyecto**. El motor del juego, la capa de gráficos NVN-a-Vulkan, los controles táctiles y casi todo el trabajo de jugabilidad pertenecen a los autores de la rama original y sus colaboradores (consulta [Agradecimientos](#agradecimientos)); esta rama mantiene ese trabajo bajo la misma licencia MIT y toma su propio camino en el empaquetamiento. Las versiones se reinician en **0.1.0** aquí; la versión actual es **0.3.1**.
 >
 > **Lo que esta rama cambia**
 >
